@@ -1,429 +1,363 @@
 * {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 body {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    background: linear-gradient(160deg, #4b679e 0%, #385182 55%, #2b3f69 100%);
-    color: #ffffff;
-    min-height: 100vh;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    padding: 20px;
-    position: relative;
-    overflow-x: hidden;
-    transition: background 0.6s ease;
+  min-height: 100dvh;
+  background: linear-gradient(135deg, #2b3a67 0%, #496a9c 50%, #3a506b 100%);
+  color: #ffffff;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+  overflow-x: hidden;
 }
 
-/* Погодные фоны */
-body.weather-clear {
-    background: linear-gradient(160deg, #3f72c4 0%, #2f59a1 55%, #244580 100%);
+.glass-card {
+  width: 100%;
+  max-width: 820px;
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 24px;
+  padding: 20px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25);
 }
 
-body.weather-clouds {
-    background: linear-gradient(160deg, #4b679e 0%, #385182 55%, #2b3f69 100%);
-}
-
-body.weather-rain {
-    background: linear-gradient(160deg, #2d4066 0%, #213152 55%, #18243d 100%);
-}
-
-body.weather-snow {
-    background: linear-gradient(160deg, #5c78ab 0%, #465f8c 55%, #364b73 100%);
-}
-
-/* Слой погодных эффектов */
-.weather-fx {
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    overflow: hidden;
-    z-index: 1;
-}
-
-/* Мягкое воздушное облако без кружочков-стыков */
-.cloud {
-    position: absolute;
-    width: 340px;
-    height: 95px;
-    border-radius: 999px;
-    background: radial-gradient(
-        ellipse 62% 85% at 35% 55%,
-        rgba(255, 255, 255, 0.22) 0%,
-        rgba(255, 255, 255, 0.08) 58%,
-        rgba(255, 255, 255, 0) 85%
-    );
-    animation: cloud-drift linear infinite;
-    will-change: transform;
-}
-
-@keyframes cloud-drift {
-    0% {
-        transform: translate3d(-380px, 0, 0);
-    }
-    100% {
-        transform: translate3d(calc(100vw + 380px), 0, 0);
-    }
-}
-
-/* Капля дождя */
-.raindrop {
-    position: absolute;
-    top: -30px;
-    width: 1.5px;
-    height: 16px;
-    border-radius: 999px;
-    background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.72));
-    animation: rain-fall linear infinite;
-    will-change: transform;
-}
-
-@keyframes rain-fall {
-    0% {
-        transform: translate3d(0, -20px, 0);
-        opacity: 0;
-    }
-    15% {
-        opacity: 0.8;
-    }
-    100% {
-        transform: translate3d(-8px, 105vh, 0);
-        opacity: 0.15;
-    }
-}
-
-/* Снежинка */
-.snowflake {
-    position: absolute;
-    top: -20px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.88);
-    animation: snow-fall linear infinite;
-    will-change: transform;
-}
-
-@keyframes snow-fall {
-    0% {
-        transform: translate3d(0, -15px, 0);
-        opacity: 0;
-    }
-    20% {
-        opacity: 0.85;
-    }
-    50% {
-        transform: translate3d(12px, 50vh, 0);
-    }
-    100% {
-        transform: translate3d(-8px, 105vh, 0);
-        opacity: 0.2;
-    }
-}
-
-.hidden {
-    display: none !important;
-}
-
-/* Чистое матовое стекло */
-.widget {
-    position: relative;
-    z-index: 2;
-    background: rgba(255, 255, 255, 0.13);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border: 1.5px solid rgba(255, 255, 255, 0.36);
-    border-radius: 22px;
-    box-shadow: 0 18px 40px rgba(10, 18, 40, 0.25);
-}
-
-/* Экран входа */
-.auth-card {
-    width: 100%;
-    max-width: 380px;
-    padding: 26px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    text-align: center;
-}
-
-.auth-card h2 {
-    font-size: 22px;
-    font-weight: 600;
-}
-
-.subtitle {
-    font-size: 13px;
-    color: rgba(255, 255, 255, 0.8);
-}
-
-input {
-    width: 100%;
-    padding: 12px 14px;
-    border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.28);
-    background: rgba(255, 255, 255, 0.12);
-    color: #ffffff;
-    font-family: inherit;
-    font-size: 14px;
-    outline: none;
-    transition: border-color 0.2s, background 0.2s;
-}
-
-input::placeholder {
-    color: rgba(255, 255, 255, 0.55);
-}
-
-input:focus {
-    border-color: rgba(255, 255, 255, 0.52);
-    background: rgba(255, 255, 255, 0.18);
-}
-
-.primary-btn {
-    padding: 12px;
-    border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.35);
-    background: rgba(255, 255, 255, 0.24);
-    color: #ffffff;
-    font-family: inherit;
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.2s;
-}
-
-.primary-btn:hover {
-    background: rgba(255, 255, 255, 0.32);
-}
-
-.error-msg {
-    font-size: 13px;
-    color: #fecdd3;
-    min-height: 18px;
-}
-
-/* Горизонтальный виджет */
-.schedule-widget {
-    width: 100%;
-    max-width: 720px;
-    padding: 20px 24px 24px;
-}
-
+/* Верхняя панель */
 .top-bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding-bottom: 14px;
-    margin-bottom: 16px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.22);
-    flex-wrap: wrap;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
 }
 
-.day-nav,
-.top-right {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+.day-switcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.day-switcher button {
+  background: transparent;
+  border: none;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 50%;
+  transition: background 0.2s;
+}
+
+.day-switcher button:hover {
+  background: rgba(255, 255, 255, 0.2);
 }
 
 .day-label {
-    font-size: 14px;
-    font-weight: 600;
-    min-width: 115px;
-    text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 130px;
+  text-align: center;
 }
 
-.weather-pill {
-    font-size: 12px;
-    padding: 5px 10px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.13);
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    color: rgba(255, 255, 255, 0.94);
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
-.mini-btn {
-    padding: 5px 10px;
-    border-radius: 9px;
-    border: 1px solid rgba(255, 255, 255, 0.28);
-    background: rgba(255, 255, 255, 0.13);
-    color: #ffffff;
-    font-family: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.2s;
+.pill-btn {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
 }
 
-.mini-btn:hover {
-    background: rgba(255, 255, 255, 0.24);
+.pill-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
 }
 
-/* Две колонки: герой слева и «ДАЛЬШЕ» справа */
-.board {
-    display: grid;
-    grid-template-columns: 1.25fr 1fr;
-    gap: 20px;
-    align-items: stretch;
+.pill-btn.active-edit {
+  background: rgba(255, 193, 7, 0.28);
+  border-color: rgba(255, 193, 7, 0.65);
 }
 
-.hero-col {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding: 8px 12px 8px 4px;
-    border-right: 1px solid rgba(255, 255, 255, 0.2);
+.pill-btn.save-btn {
+  background: rgba(46, 204, 113, 0.35);
+  border-color: rgba(46, 204, 113, 0.8);
+  font-weight: 600;
 }
 
-.kicker {
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    color: rgba(255, 255, 255, 0.74);
-    text-transform: uppercase;
+.pill-btn.save-btn:hover {
+  background: rgba(46, 204, 113, 0.52);
 }
 
-.hero-main {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin: 12px 0 14px;
+/* Основная сетка */
+.main-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 18px;
+  align-items: stretch;
 }
 
-.hero-badge {
-    width: 54px;
-    height: 54px;
-    border-radius: 14px;
-    background: rgba(255, 255, 255, 0.16);
-    border: 1px solid rgba(255, 255, 255, 0.28);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 22px;
-    font-weight: 700;
-    flex-shrink: 0;
+.status-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px;
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
 }
 
-.hero-title {
-    font-size: 25px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    line-height: 1.15;
+.status-tag {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 600;
+  margin-bottom: 16px;
 }
 
-.hero-room-sub {
-    font-size: 13px;
-    color: rgba(255, 255, 255, 0.8);
-    margin-top: 4px;
+.status-center {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 24px;
 }
 
-/* Красивый курсивный акцент для (перерыв) */
-.break-text {
-    font-style: italic;
-    font-weight: 500;
-    color: #e2e8f0;
+.status-icon {
+  width: 54px;
+  height: 54px;
+  min-width: 54px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 700;
 }
 
-.hero-time {
-    font-size: 36px;
-    font-weight: 700;
-    letter-spacing: -0.03em;
-    line-height: 1.1;
+.status-title {
+  font-size: 22px;
+  font-weight: 700;
+  margin-bottom: 4px;
 }
 
-/* Стеклянная рамка «ДАЛЬШЕ» */
-.upcoming-col {
-    border: 1.5px solid rgba(255, 255, 255, 0.34);
-    border-radius: 16px;
-    padding: 14px 16px;
-    background: rgba(255, 255, 255, 0.07);
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+.status-sub {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.78);
+  line-height: 1.4;
 }
 
-.upcoming-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding-bottom: 8px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+.big-status {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
-.micro-btn {
-    padding: 3px 8px;
-    border-radius: 7px;
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    background: rgba(255, 255, 255, 0.1);
-    color: rgba(255, 255, 255, 0.88);
-    font-family: inherit;
-    font-size: 11px;
-    cursor: pointer;
-    transition: background 0.2s;
+/* Список уроков */
+.lessons-panel {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
 }
 
-.micro-btn:hover {
-    background: rgba(255, 255, 255, 0.2);
+.lessons-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
 }
 
-.upcoming-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+.lessons-header span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.75);
 }
 
-.upcoming-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    padding-bottom: 8px;
+.lesson-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lesson-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.lesson-item.is-now {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.lesson-name {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.lesson-meta {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.edit-room-input {
+  width: 68px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 8px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 6px;
+  outline: none;
+}
+
+.edit-room-input:focus {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: #fff;
+}
+
+/* Модалка ввода кода */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 18, 35, 0.65);
+  backdrop-filter: blur(8px);
+  display: none;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+  z-index: 100;
+}
+
+.modal-overlay.open {
+  display: flex;
+}
+
+.modal-box {
+  width: 100%;
+  max-width: 340px;
+  background: rgba(45, 62, 102, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 20px;
+  padding: 20px;
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+}
+
+.modal-box h3 {
+  font-size: 18px;
+  margin-bottom: 6px;
+}
+
+.modal-box p {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.75);
+  margin-bottom: 14px;
+}
+
+.modal-input {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 16px;
+  text-align: center;
+  letter-spacing: 0.2em;
+  outline: none;
+  margin-bottom: 10px;
+}
+
+.modal-error {
+  font-size: 12px;
+  color: #ff8a8a;
+  min-height: 16px;
+  margin-bottom: 10px;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+/* Уведомление */
+.toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(22, 34, 60, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+  z-index: 200;
+}
+
+.toast.show {
+  opacity: 1;
+}
+
+/* Адаптив под телефон */
+@media (max-width: 720px) {
+  .main-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .status-panel {
+    border-right: none;
     border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-}
+    padding: 10px 4px 18px;
+  }
 
-.upcoming-item:last-child {
-    padding-bottom: 0;
-    border-bottom: none;
-}
+  .big-status {
+    font-size: 26px;
+  }
 
-.upcoming-name {
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.25;
-}
-
-.upcoming-meta {
-    font-size: 12px;
-    color: rgba(255, 255, 255, 0.7);
-    margin-top: 2px;
-}
-
-.edit-btn {
-    padding: 4px 7px;
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    background: rgba(255, 255, 255, 0.1);
-    color: #ffffff;
-    font-size: 11px;
-    cursor: pointer;
-    flex-shrink: 0;
-}
-
-@media (max-width: 640px) {
-    .board {
-        grid-template-columns: 1fr;
-    }
-
-    .hero-col {
-        border-right: none;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-        padding: 4px 0 14px;
-    }
-
-    .hero-time {
-        font-size: 30px;
-    }
+  .day-label {
+    min-width: 112px;
+    font-size: 13px;
+  }
 }
