@@ -9,7 +9,7 @@ const DEFAULT_SCHEDULE = {
       { name: 'Биология', time: '08:50', room: '1' },
       { name: 'Шетел тілі', time: '09:40', room: '42/21' },
       { name: 'География', time: '10:35', room: '15' },
-      { name: 'Информ ЖИ', time: '11:25', room: '2/42' },
+      { name: 'Информатика', time: '11:25', room: '2/42' },
       { name: 'Шетел тілі (т)', time: '12:15', room: '21' },
       { name: 'Қазақ тілі (т)', time: '13:05', room: '10' }
     ]
