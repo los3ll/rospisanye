@@ -1,363 +1,262 @@
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+const EDIT_CODE = '2424';
+const STORAGE_KEY = 'rospisanye_data_v2';
+
+const DEFAULT_SCHEDULE = {
+  1: {
+    name: 'Понедельник · Пн',
+    lessons: [
+      { name: 'Қ.тарих', time: '08:00', room: '25' },
+      { name: 'Биология', time: '08:50', room: '1' },
+      { name: 'Шетел тілі', time: '09:40', room: '42/21' },
+      { name: 'География', time: '10:35', room: '15' },
+      { name: 'Информ ЖИ', time: '11:25', room: '2/42' },
+      { name: 'Шетел тілі (т)', time: '12:15', room: '21' },
+      { name: 'Қазақ тілі (т)', time: '13:05', room: '10' }
+    ]
+  },
+  2: {
+    name: 'Вторник · Вт',
+    lessons: [
+      { name: 'Алгебра', time: '08:00', room: '12' },
+      { name: 'Физика', time: '08:50', room: '18' },
+      { name: 'Информатика', time: '09:40', room: '2' },
+      { name: 'Қазақ әдебиеті', time: '10:35', room: '10' },
+      { name: 'Дене шынықтыру', time: '11:25', room: 'зал' }
+    ]
+  },
+  3: {
+    name: 'Среда · Ср',
+    lessons: [
+      { name: 'Геометрия', time: '08:00', room: '12' },
+      { name: 'Химия', time: '08:50', room: '14' },
+      { name: 'Дүниежүзі тарихы', time: '09:40', room: '25' },
+      { name: 'Орыс тілі', time: '10:35', room: '9' }
+    ]
+  },
+  4: {
+    name: 'Четверг · Чт',
+    lessons: [
+      { name: 'Алгебра', time: '08:00', room: '12' },
+      { name: 'Биология', time: '08:50', room: '1' },
+      { name: 'Физика', time: '09:40', room: '18' },
+      { name: 'География', time: '10:35', room: '15' }
+    ]
+  },
+  5: {
+    name: 'Пятница · Пт',
+    lessons: [
+      { name: 'Информатика', time: '08:00', room: '2' },
+      { name: 'Шетел тілі', time: '08:50', room: '42/21' },
+      { name: 'Қазақ тілі', time: '09:40', room: '10' },
+      { name: 'Дене шынықтыру', time: '10:35', room: 'зал' }
+    ]
+  },
+  6: { name: 'Суббота · Сб', lessons: [] },
+  0: { name: 'Воскресенье · Вс', lessons: [] }
+};
+
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+let scheduleData = loadSchedule();
+let currentDay = new Date().getDay();
+let isEditMode = false;
+let hasUnsavedChanges = false;
+let showAllLessons = true;
+
+const dayLabel = document.getElementById('dayLabel');
+const lessonList = document.getElementById('lessonList');
+const statusTag = document.getElementById('statusTag');
+const statusIcon = document.getElementById('statusIcon');
+const statusTitle = document.getElementById('statusTitle');
+const statusSub = document.getElementById('statusSub');
+const bigStatus = document.getElementById('bigStatus');
+const editModeBtn = document.getElementById('editModeBtn');
+const saveBtn = document.getElementById('saveBtn');
+const filterToggleBtn = document.getElementById('filterToggleBtn');
+const listTitle = document.getElementById('listTitle');
+const codeModal = document.getElementById('codeModal');
+const codeInput = document.getElementById('codeInput');
+const codeError = document.getElementById('codeError');
+const toast = document.getElementById('toast');
+
+function loadSchedule() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) return JSON.parse(saved);
+  } catch (e) {}
+  return JSON.parse(JSON.stringify(DEFAULT_SCHEDULE));
 }
 
-body {
-  min-height: 100dvh;
-  background: linear-gradient(135deg, #2b3a67 0%, #496a9c 50%, #3a506b 100%);
-  color: #ffffff;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 16px;
-  overflow-x: hidden;
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2200);
 }
 
-.glass-card {
-  width: 100%;
-  max-width: 820px;
-  background: rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 24px;
-  padding: 20px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25);
+function timeToMinutes(t) {
+  const [h, m] = t.split(':').map(Number);
+  return h * 60 + m;
 }
 
-/* Верхняя панель */
-.top-bar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 18px;
-}
+function render() {
+  const day = scheduleData[currentDay];
+  dayLabel.textContent = day.name;
 
-.day-switcher {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 999px;
-  padding: 4px 10px;
-}
+  const now = new Date();
+  const isToday = currentDay === now.getDay();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
-.day-switcher button {
-  background: transparent;
-  border: none;
-  color: #fff;
-  font-size: 16px;
-  font-weight: 700;
-  cursor: pointer;
-  padding: 2px 6px;
-  border-radius: 50%;
-  transition: background 0.2s;
-}
+  if (day.lessons.length === 0) {
+    statusTag.textContent = 'ОТДЫХ';
+    statusIcon.textContent = ':)';
+    statusTitle.textContent = 'Отдых :)';
+    statusSub.textContent = 'Сегодня уроков нет, хорошего отдыха)';
+    bigStatus.textContent = 'Выходной';
+  } else {
+    const currentLesson = isToday
+      ? day.lessons.find((l) => {
+          const start = timeToMinutes(l.time);
+          return nowMinutes >= start && nowMinutes < start + 45;
+        })
+      : null;
 
-.day-switcher button:hover {
-  background: rgba(255, 255, 255, 0.2);
-}
-
-.day-label {
-  font-size: 14px;
-  font-weight: 600;
-  min-width: 130px;
-  text-align: center;
-}
-
-.top-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.pill-btn {
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 500;
-  padding: 6px 14px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  white-space: nowrap;
-}
-
-.pill-btn:hover {
-  background: rgba(255, 255, 255, 0.24);
-}
-
-.pill-btn.active-edit {
-  background: rgba(255, 193, 7, 0.28);
-  border-color: rgba(255, 193, 7, 0.65);
-}
-
-.pill-btn.save-btn {
-  background: rgba(46, 204, 113, 0.35);
-  border-color: rgba(46, 204, 113, 0.8);
-  font-weight: 600;
-}
-
-.pill-btn.save-btn:hover {
-  background: rgba(46, 204, 113, 0.52);
-}
-
-/* Основная сетка */
-.main-grid {
-  display: grid;
-  grid-template-columns: 1fr 1.15fr;
-  gap: 18px;
-  align-items: stretch;
-}
-
-.status-panel {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 16px;
-  border-right: 1px solid rgba(255, 255, 255, 0.14);
-}
-
-.status-tag {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.72);
-  font-weight: 600;
-  margin-bottom: 16px;
-}
-
-.status-center {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 24px;
-}
-
-.status-icon {
-  width: 54px;
-  height: 54px;
-  min-width: 54px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.15);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 22px;
-  font-weight: 700;
-}
-
-.status-title {
-  font-size: 22px;
-  font-weight: 700;
-  margin-bottom: 4px;
-}
-
-.status-sub {
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.78);
-  line-height: 1.4;
-}
-
-.big-status {
-  font-size: 32px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-
-/* Список уроков */
-.lessons-panel {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 18px;
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-}
-
-.lessons-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-}
-
-.lessons-header span {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.75);
-}
-
-.lesson-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.lesson-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.lesson-item.is-now {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.35);
-}
-
-.lesson-name {
-  font-size: 14px;
-  font-weight: 600;
-  margin-bottom: 2px;
-}
-
-.lesson-meta {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.75);
-}
-
-.edit-room-input {
-  width: 68px;
-  background: rgba(255, 255, 255, 0.18);
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  border-radius: 8px;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 3px 6px;
-  outline: none;
-}
-
-.edit-room-input:focus {
-  background: rgba(255, 255, 255, 0.28);
-  border-color: #fff;
-}
-
-/* Модалка ввода кода */
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(10, 18, 35, 0.65);
-  backdrop-filter: blur(8px);
-  display: none;
-  justify-content: center;
-  align-items: center;
-  padding: 16px;
-  z-index: 100;
-}
-
-.modal-overlay.open {
-  display: flex;
-}
-
-.modal-box {
-  width: 100%;
-  max-width: 340px;
-  background: rgba(45, 62, 102, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  border-radius: 20px;
-  padding: 20px;
-  text-align: center;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
-}
-
-.modal-box h3 {
-  font-size: 18px;
-  margin-bottom: 6px;
-}
-
-.modal-box p {
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.75);
-  margin-bottom: 14px;
-}
-
-.modal-input {
-  width: 100%;
-  padding: 10px 14px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
-  font-size: 16px;
-  text-align: center;
-  letter-spacing: 0.2em;
-  outline: none;
-  margin-bottom: 10px;
-}
-
-.modal-error {
-  font-size: 12px;
-  color: #ff8a8a;
-  min-height: 16px;
-  margin-bottom: 10px;
-}
-
-.modal-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-}
-
-/* Уведомление */
-.toast {
-  position: fixed;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(22, 34, 60, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  color: #fff;
-  padding: 10px 18px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 500;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.25s;
-  z-index: 200;
-}
-
-.toast.show {
-  opacity: 1;
-}
-
-/* Адаптив под телефон */
-@media (max-width: 720px) {
-  .main-grid {
-    grid-template-columns: 1fr;
+    if (currentLesson) {
+      statusTag.textContent = 'СЕЙЧАС ИДЁТ';
+      statusIcon.textContent = '●';
+      statusTitle.textContent = currentLesson.name;
+      statusSub.textContent = `Начало в ${currentLesson.time} · каб. ${currentLesson.room}`;
+      bigStatus.textContent = `Каб. ${currentLesson.room}`;
+    } else {
+      statusTag.textContent = 'РАСПИСАНИЕ';
+      statusIcon.textContent = '📚';
+      statusTitle.textContent = `${day.lessons.length} уроков`;
+      statusSub.textContent = `Первый в ${day.lessons[0].time}`;
+      bigStatus.textContent = day.name.split(' · ')[0];
+    }
   }
 
-  .status-panel {
-    border-right: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-    padding: 10px 4px 18px;
+  let lessonsToShow = day.lessons.map((l, idx) => ({ ...l, idx }));
+  if (!showAllLessons && isToday) {
+    lessonsToShow = lessonsToShow.filter((l) => timeToMinutes(l.time) + 45 > nowMinutes);
   }
 
-  .big-status {
-    font-size: 26px;
+  listTitle.textContent = showAllLessons ? 'ВСЕ УРОКИ' : 'ДАЛЬШЕ';
+  filterToggleBtn.textContent = showAllLessons ? 'Далее' : 'Все уроки';
+
+  lessonList.innerHTML = '';
+  if (lessonsToShow.length === 0) {
+    lessonList.innerHTML =
+      '<div style="font-size:13px; color:rgba(255,255,255,0.65); padding:10px 0;">Уроков нет</div>';
+  } else {
+    lessonsToShow.forEach((item) => {
+      const row = document.createElement('div');
+      row.className = 'lesson-item';
+
+      const start = timeToMinutes(item.time);
+      if (isToday && nowMinutes >= start && nowMinutes < start + 45) {
+        row.classList.add('is-now');
+      }
+
+      const left = document.createElement('div');
+      left.innerHTML = `<div class="lesson-name">${item.name}</div>`;
+
+      const meta = document.createElement('div');
+      meta.className = 'lesson-meta';
+
+      if (isEditMode) {
+        const timeSpan = document.createElement('span');
+        timeSpan.textContent = `${item.time} · каб. `;
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'edit-room-input';
+        input.value = item.room;
+        input.addEventListener('input', (e) => {
+          scheduleData[currentDay].lessons[item.idx].room = e.target.value;
+          hasUnsavedChanges = true;
+          saveBtn.style.display = 'inline-block';
+        });
+        meta.appendChild(timeSpan);
+        meta.appendChild(input);
+      } else {
+        meta.textContent = `${item.time} · каб. ${item.room}`;
+      }
+
+      left.appendChild(meta);
+      row.appendChild(left);
+      lessonList.appendChild(row);
+    });
   }
 
-  .day-label {
-    min-width: 112px;
-    font-size: 13px;
+  editModeBtn.textContent = isEditMode ? 'Готово' : 'Изменение';
+  editModeBtn.classList.toggle('active-edit', isEditMode);
+  saveBtn.style.display = hasUnsavedChanges ? 'inline-block' : 'none';
+}
+
+document.getElementById('prevDayBtn').addEventListener('click', () => {
+  const pos = DAY_ORDER.indexOf(currentDay);
+  currentDay = DAY_ORDER[(pos - 1 + DAY_ORDER.length) % DAY_ORDER.length];
+  render();
+});
+
+document.getElementById('nextDayBtn').addEventListener('click', () => {
+  const pos = DAY_ORDER.indexOf(currentDay);
+  currentDay = DAY_ORDER[(pos + 1) % DAY_ORDER.length];
+  render();
+});
+
+filterToggleBtn.addEventListener('click', () => {
+  showAllLessons = !showAllLessons;
+  render();
+});
+
+editModeBtn.addEventListener('click', () => {
+  if (isEditMode) {
+    isEditMode = false;
+    render();
+  } else {
+    codeInput.value = '';
+    codeError.textContent = '';
+    codeModal.classList.add('open');
+    setTimeout(() => codeInput.focus(), 50);
+  }
+});
+
+function checkCode() {
+  if (codeInput.value.trim() === EDIT_CODE) {
+    codeModal.classList.remove('open');
+    isEditMode = true;
+    render();
+    showToast('Режим изменения включён');
+  } else {
+    codeError.textContent = 'Неверный код';
   }
 }
+
+document.getElementById('submitCodeBtn').addEventListener('click', checkCode);
+codeInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') checkCode();
+});
+document.getElementById('cancelCodeBtn').addEventListener('click', () => {
+  codeModal.classList.remove('open');
+});
+
+saveBtn.addEventListener('click', () => {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(scheduleData));
+  hasUnsavedChanges = false;
+  isEditMode = false;
+  render();
+  showToast('Изменения сохранены');
+});
+
+fetch('https://api.open-meteo.com/v1/forecast?latitude=42.3417&longitude=69.5901&current_weather=true')
+  .then((r) => r.json())
+  .then((data) => {
+    if (data && data.current_weather) {
+      const temp = Math.round(data.current_weather.temperature);
+      const sign = temp > 0 ? '+' : '';
+      document.getElementById('weatherBadge').textContent = `Шымкент: ${sign}${temp}°C`;
+    }
+  })
+  .catch(() => {});
+
+render();
