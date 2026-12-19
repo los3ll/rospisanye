@@ -1,33 +1,216 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#006f88">
-<title>Расписание</title>
-<link rel="stylesheet" href="style.css?v=lake4">
-<script defer src="script.js?v=lake4"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080f20">
+  <title>Расписание</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
-<div class="sky" aria-hidden="true"><div class="clouds"></div><i></i><i></i><i></i><i></i><i></i><canvas></canvas></div>
-<main>
-<noscript>Для расписания включи JavaScript.</noscript>
-<header><div class="logo">🫪</div><h1>Расписание</h1><span id="temp" title="Шымкент"></span><button type="button" id="edit">Изменить</button></header>
-<nav><button id="prev" aria-label="Предыдущий день">‹</button><button id="date" title="Вернуться к сегодняшнему дню"></button><button id="next" aria-label="Следующий день">›</button></nav>
-<div id="week" aria-label="Дни недели"></div>
-<div class="grid">
-<div class="left">
-<section id="hero"><div class="line">ето будет <time id="clock"></time><span>den</span></div>
-<div id="status" aria-live="polite"><h2 id="subject"></h2><p id="room"></p><div class="timing"><strong id="range"></strong><span id="left"></span></div></div>
-</section>
-<section id="later" hidden><small>Дальше</small><h3 id="after"></h3><p id="details"></p></section>
-</div>
-<section class="paper"><div class="line"><h2>Уроки</h2><div class="switch"><button aria-pressed="true" id="all">Все</button><button aria-pressed="false" id="future">Далее</button></div></div><div id="list">Загрузка уроков…</div></section>
-</div>
-<footer>деко</footer>
-</main>
-<dialog id="modal" aria-label="Редактирование"><button id="close" aria-label="Закрыть">×</button>
-<form id="login"><h2>PIN-код</h2><input id="pin" type="password" inputmode="numeric" maxlength="4" aria-label="PIN" placeholder="••••" required><button class="save">Продолжить</button></form>
-<form hidden id="editor"><h2>Уроки</h2><select id="weekday" aria-label="День недели"></select><div id="rows"></div><button id="save" class="save">Сохранить</button></form>
-<p id="error" role="alert"></p></dialog>
-</body></htm
+
+  <div class="weather-background" id="weatherBackground"></div>
+  <canvas id="weatherCanvas"></canvas>
+  <div class="ambient ambient-one"></div>
+  <div class="ambient ambient-two"></div>
+
+  <main class="app">
+
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">🫪</span>
+        <div class="brand-name">Расписание</div>
+      </div>
+
+      <div class="top-actions">
+        <div class="weather-pill">
+          <span id="weatherEmoji">☁️</span>
+          <span id="tempValue">--°</span>
+        </div>
+
+        <button class="edit-button" id="editButton">
+          ✎ Изменить
+        </button>
+      </div>
+    </header>
+
+    <nav class="day-navigation">
+      <button class="nav-arrow" id="prevDay" aria-label="Предыдущий день">
+        ‹
+      </button>
+
+      <div class="day-info">
+        <h1 id="dayName">Понедельник</h1>
+        <p id="dayDate"></p>
+      </div>
+
+      <button class="nav-arrow" id="nextDay" aria-label="Следующий день">
+        ›
+      </button>
+    </nav>
+
+    <section class="main-grid">
+
+      <div class="left-column">
+
+        <section class="glass-card hero-card" id="heroCard">
+
+          <div class="hero-top">
+            <span class="hero-symbol" id="heroSymbol">🫪</span>
+            <span class="hero-den">den</span>
+          </div>
+
+          <div class="hero-content" id="heroContent">
+
+            <div class="hero-label" id="heroLabel">
+              СЕЙЧАС
+            </div>
+
+            <h2 id="currentSubject">Загрузка...</h2>
+
+            <p class="hero-room" id="currentRoom"></p>
+
+            <div class="hero-time">
+              <span id="lessonStart">08:00</span>
+              <span class="time-dash">—</span>
+              <span id="lessonEnd">08:45</span>
+            </div>
+
+            <div class="time-left" id="timeLeft"></div>
+
+          </div>
+
+          <div class="rest-message" id="restMessage">
+            отдых;)
+          </div>
+
+        </section>
+
+        <section class="glass-card next-card" id="nextCard">
+
+          <div class="next-heading">
+            ДАЛЬШЕ
+          </div>
+
+          <div class="next-content">
+
+            <div>
+              <h3 id="nextSubject">Қ.тарих</h3>
+              <p id="nextDetails">08:00 — 08:45 · каб. 25</p>
+            </div>
+
+            <span class="next-arrow">⟶</span>
+
+          </div>
+
+        </section>
+
+      </div>
+
+      <section class="glass-card lessons-card">
+
+        <div class="lessons-header">
+          <h2>Уроки</h2>
+
+          <div class="filters">
+            <button class="filter-button active" data-filter="all">
+              Все
+            </button>
+
+            <button class="filter-button" data-filter="next">
+              Далее
+            </button>
+          </div>
+        </div>
+
+        <div class="lesson-list" id="lessonList"></div>
+
+        <div class="empty-message" id="emptyMessage"></div>
+
+      </section>
+
+    </section>
+
+    <footer class="footer">
+      <span>Shymkent · Kazakhstan</span>
+      <span class="easter-egg">d e n</span>
+    </footer>
+
+  </main>
+
+  <div class="modal-overlay" id="pinModal">
+
+    <div class="modal">
+
+      <button class="modal-close" id="closePin">
+        ×
+      </button>
+
+      <h2>PIN-код</h2>
+
+      <p>Введи код для изменения расписания</p>
+
+      <input
+        type="password"
+        id="pinInput"
+        inputmode="numeric"
+        maxlength="4"
+        placeholder="••••"
+      >
+
+      <div class="error-message" id="pinError"></div>
+
+      <button class="primary-button" id="confirmPin">
+        Продолжить
+      </button>
+
+    </div>
+
+  </div>
+
+  <div class="modal-overlay" id="editModal">
+
+    <div class="modal edit-modal">
+
+      <button class="modal-close" id="closeModal">
+        ×
+      </button>
+
+      <h2>Изменить расписание</h2>
+
+      <p>Изменения будут видны всем</p>
+
+      <select id="editDay">
+        <option value="0">Понедельник</option>
+        <option value="1">Вторник</option>
+        <option value="2">Среда</option>
+        <option value="3">Четверг</option>
+        <option value="4">Пятница</option>
+        <option value="5">Суббота</option>
+        <option value="6">Воскресенье</option>
+      </select>
+
+      <div class="edit-lessons" id="editLessons"></div>
+
+      <button class="primary-button save-button" id="saveSchedule">
+        Сохранить изменения
+      </button>
+
+    </div>
+
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <script src="script.js"></script>
+
+</body>
+</html>
