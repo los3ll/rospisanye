@@ -21,6 +21,7 @@ body {
   color: var(--text);
   font-family: "Inter", sans-serif;
   overflow-x: hidden;
+  isolation: isolate;
 }
 
 button,
@@ -40,7 +41,13 @@ button {
   inset: 0;
   z-index: -4;
   pointer-events: none;
-  background: radial-gradient(ellipse at 50% 0%, #182b50 0%, #0b1428 55%, #080d1b 100%);
+  overflow: hidden;
+  background: radial-gradient(
+    ellipse at 50% 0%,
+    #182b50 0%,
+    #0b1428 55%,
+    #080d1b 100%
+  );
   transition: background 1.5s ease;
 }
 
@@ -72,6 +79,84 @@ button {
   background:
     radial-gradient(ellipse at 50% 0%, rgba(168, 199, 238, 0.19), transparent 60%),
     linear-gradient(140deg, #172741, #0a1122 85%);
+}
+
+.weather-background::before,
+.weather-background::after {
+  content: "";
+  position: absolute;
+  width: clamp(320px, 48vw, 650px);
+  height: clamp(140px, 20vw, 270px);
+  left: calc(-1 * clamp(320px, 48vw, 650px) - 60px);
+  border-radius: 45%;
+  background:
+    radial-gradient(ellipse at 20% 65%, rgba(202, 222, 250, 0.65) 0%, transparent 30%),
+    radial-gradient(ellipse at 40% 42%, rgba(218, 234, 255, 0.65) 0%, transparent 35%),
+    radial-gradient(ellipse at 60% 50%, rgba(180, 205, 240, 0.7) 0%, transparent 40%),
+    radial-gradient(ellipse at 80% 68%, rgba(194, 215, 245, 0.6) 0%, transparent 30%),
+    radial-gradient(ellipse at 50% 75%, rgba(170, 198, 235, 0.55) 0%, transparent 48%);
+  filter: blur(14px);
+  opacity: 0.48;
+  pointer-events: none;
+  will-change: transform;
+  transition: opacity 2s ease;
+}
+
+.weather-background::before {
+  top: 8%;
+  animation: cloudMove 75s linear infinite;
+  animation-delay: -28s;
+}
+
+.weather-background::after {
+  top: 52%;
+  animation: cloudMove 110s linear infinite;
+  animation-delay: -62s;
+  opacity: 0.35;
+}
+
+.weather-background.sunny.day::before {
+  opacity: 0.45;
+}
+
+.weather-background.sunny.day::after {
+  opacity: 0.28;
+}
+
+.weather-background.cloudy.day::before {
+  opacity: 0.8;
+}
+
+.weather-background.cloudy.day::after {
+  opacity: 0.58;
+}
+
+.weather-background.night::before {
+  opacity: 0.24;
+}
+
+.weather-background.night::after {
+  opacity: 0.17;
+}
+
+.weather-background.rainy.day::before,
+.weather-background.snowy.day::before {
+  opacity: 0.65;
+}
+
+.weather-background.rainy.day::after,
+.weather-background.snowy.day::after {
+  opacity: 0.45;
+}
+
+@keyframes cloudMove {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+
+  to {
+    transform: translate3d(calc(100vw + 100% + 120px), 0, 0);
+  }
 }
 
 #weatherCanvas {
@@ -284,7 +369,14 @@ button {
 }
 
 .hero-symbol {
-  font-size: 32px;
+  font-size: 0;
+}
+
+.hero-symbol::after {
+  content: "ето будет";
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .hero-den {
@@ -542,12 +634,16 @@ button {
 
 .footer {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   margin-top: 30px;
   padding: 0 5px;
   color: rgba(163, 178, 207, 0.55);
   font-size: 12px;
+}
+
+.footer > span:first-child:not(.easter-egg) {
+  display: none;
 }
 
 .easter-egg {
@@ -851,10 +947,6 @@ button {
     border-radius: 23px;
   }
 
-  .hero-symbol {
-    font-size: 28px;
-  }
-
   .hero-content h2 {
     font-size: 29px;
   }
@@ -950,18 +1042,15 @@ button {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-}
 
-#heroSymbol {
-  font-size: 0;
-}
-
-#heroSymbol::after {
-  content: "ето будет";
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--muted);
+  .weather-background::before,
+  .weather-background::after {
+    animation: none !important;
+    left: 10%;
+    transform: none;
+  }
 }
