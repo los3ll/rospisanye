@@ -1,108 +1,181 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#2b3a67">
-  <title>Расписание 11 «В»</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101b31">
+  <title>Моё расписание</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-  <div class="fx" id="fx" data-mood="cloud" data-day="0" aria-hidden="true">
-    <div class="fx-sun"></div>
-    <div class="fx-clouds" id="fxClouds"></div>
-    <canvas id="fxCanvas"></canvas>
-  </div>
+  <div class="weather-background" id="weatherBackground"></div>
+  <div class="clouds" id="clouds"></div>
+  <canvas id="weatherCanvas"></canvas>
 
-  <div class="app">
-    <div class="js-error" id="jsError" hidden role="alert"></div>
+  <main class="container">
 
     <header class="topbar">
-      <div class="day-switch" role="group" aria-label="День недели">
-        <button class="icon-btn" id="prevDay" type="button" aria-label="Предыдущий день">&lt;</button>
-        <h1 class="day-title" id="dayTitle" aria-live="polite">Загрузка…</h1>
-        <button class="icon-btn" id="nextDay" type="button" aria-label="Следующий день">&gt;</button>
+      <div class="brand">
+        <div class="brand-icon">✦</div>
+        <div>
+          <h1>Расписание</h1>
+          <p>Твой школьный день</p>
+        </div>
       </div>
 
-      <div class="topbar-info">
-        <span class="badge" id="weatherBadge">Шымкент: —</span>
-        <span class="badge badge-sync" id="syncBadge" data-state="local">Локально</span>
-      </div>
-
-      <div class="topbar-actions">
-        <button class="btn btn-xs btn-primary" id="saveBtn" type="button" hidden>Сохранить</button>
-        <button class="btn btn-xs btn-edit" id="editBtn" type="button">Изменить</button>
-      </div>
+      <button class="edit-button" id="editButton">
+        ✎ Изменить
+      </button>
     </header>
 
-    <main class="layout">
-      <section class="card status-card" id="statusCard" data-mode="rest" aria-labelledby="statusTitle">
-        <span class="status-tag" id="statusTag">СТАТУС</span>
-        <div class="status-icon" id="statusIcon" aria-hidden="true">😌</div>
-        <h2 class="status-title" id="statusTitle">Загрузка…</h2>
-        <p class="status-subtitle" id="statusSubtitle"></p>
-        <div class="status-big" id="statusBig"></div>
-      </section>
+    <section class="date-navigation glass">
+      <button id="prevDay" class="arrow">‹</button>
+      <div class="date-info">
+        <span id="dayName">Понедельник</span>
+        <small id="dateText">Загрузка даты...</small>
+      </div>
+      <button id="nextDay" class="arrow">›</button>
+    </section>
 
-      <section class="card lessons-card" aria-labelledby="lessonsHeading">
-        <div class="lessons-head">
-          <h2 id="lessonsHeading">Уроки на день</h2>
-          <div class="segmented" id="filterSwitch" role="tablist">
-            <button type="button" role="tab" class="segmented-btn is-active" data-filter="all" aria-selected="true">Все</button>
-            <button type="button" role="tab" class="segmented-btn" data-filter="next" aria-selected="false">Далее</button>
+    <section class="dashboard">
+
+      <div class="main-column">
+
+        <section class="hero glass">
+          <div class="hero-top">
+            <div>
+              <span class="eyebrow">ТЕКУЩЕЕ ЗАНЯТИЕ</span>
+              <div class="current-date" id="currentDate">
+                Понедельник · 08:00
+              </div>
+            </div>
+            <span class="status-badge" id="statusBadge">
+              ЗАГРУЗКА
+            </span>
+          </div>
+
+          <div class="lesson-info">
+            <div class="lesson-icon" id="lessonIcon">📚</div>
+            <div>
+              <h2 id="lessonName">Загрузка...</h2>
+              <p id="lessonRoom">Кабинет —</p>
+            </div>
+          </div>
+
+          <div class="lesson-time" id="lessonTime">
+            --:-- — --:--
+          </div>
+
+          <div class="progress-track">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+
+          <div class="timer-row">
+            <strong id="remainingTime">-- мин</strong>
+            <span id="timerLabel">ДО КОНЦА УРОКА</span>
+          </div>
+
+          <div class="weather-small">
+            <span id="weatherIcon">☁️</span>
+            <div>
+              <strong id="temperature">--°</strong>
+              <small id="weatherDescription">Шымкент</small>
+            </div>
+          </div>
+        </section>
+
+        <section class="next-lesson glass">
+          <span class="eyebrow">СЛЕДУЮЩЕЕ ЗАНЯТИЕ</span>
+
+          <div class="next-content">
+            <div>
+              <h3 id="nextLessonName">Нет следующих уроков</h3>
+              <p id="nextLessonDetails">Хорошего отдыха!</p>
+            </div>
+            <div class="next-arrow">→</div>
+          </div>
+        </section>
+
+      </div>
+
+      <section class="schedule glass">
+        <div class="schedule-heading">
+          <div>
+            <span class="eyebrow">ПЛАН НА ДЕНЬ</span>
+            <h2>Мои уроки</h2>
+          </div>
+
+          <div class="filters">
+            <button class="filter active" data-filter="all">Все</button>
+            <button class="filter" data-filter="next">Далее</button>
           </div>
         </div>
 
-        <ol class="lessons-list" id="lessonsList" aria-live="polite"></ol>
-        <p class="empty" id="lessonsEmpty" hidden>Уроков нет</p>
-        <button class="btn btn-add" id="addLessonBtn" type="button" hidden>+ Добавить урок</button>
-      </section>
-    </main>
-  </div>
-
-  <template id="lessonTemplate">
-    <li class="lesson">
-      <div class="lesson-time">
-        <span class="lesson-start"></span>
-        <span class="lesson-end"></span>
-      </div>
-      <div class="lesson-body">
-        <span class="lesson-name"></span>
-      </div>
-      <div class="lesson-room"></div>
-
-      <div class="lesson-edit" hidden>
-        <input class="input edit-name" type="text" placeholder="Предмет">
-        <input class="input edit-start" type="time">
-        <input class="input edit-end" type="time">
-        <input class="input edit-room" type="text" placeholder="Каб.">
-        <button class="icon-btn icon-btn-danger lesson-delete" type="button" aria-label="Удалить">✕</button>
-      </div>
-    </li>
-  </template>
-
-  <div class="modal" id="pinModal" hidden>
-    <div class="modal-backdrop" data-close></div>
-    <div class="modal-dialog card" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
-      <h2 id="pinTitle">PIN-код</h2>
-      <p class="modal-text">Введи PIN, чтобы менять расписание.</p>
-      <form id="pinForm" autocomplete="off" novalidate>
-        <input class="input input-pin" id="pinInput" type="password" inputmode="numeric" maxlength="4" placeholder="••••" required>
-        <p class="form-error" id="pinError" role="alert" hidden>Неверный PIN</p>
-        <div class="modal-actions">
-          <button class="btn" type="button" data-close>Отмена</button>
-          <button class="btn btn-primary" type="submit">Войти</button>
+        <div id="lessonList" class="lesson-list">
+          <div class="empty">Загрузка расписания...</div>
         </div>
-      </form>
+      </section>
+
+    </section>
+
+    <footer>
+      <span>✦ SCHOOL SCHEDULE</span>
+      <span id="liveClock">--:--:--</span>
+    </footer>
+
+  </main>
+
+  <div class="modal-overlay" id="editModal">
+    <div class="modal glass">
+      <button class="close-modal" id="closeModal">×</button>
+
+      <div id="pinScreen">
+        <div class="modal-icon">🔐</div>
+        <h2>Редактирование</h2>
+        <p>Введи PIN-код для изменения расписания</p>
+
+        <input type="password" id="pinInput"
+          placeholder="PIN-код" maxlength="10">
+
+        <button class="save-button" id="pinSubmit">
+          Продолжить
+        </button>
+
+        <p class="error" id="pinError"></p>
+      </div>
+
+      <div id="editorScreen" hidden>
+        <h2>Изменить расписание</h2>
+        <p>Выбери день и измени уроки.</p>
+
+        <select id="editDay">
+          <option value="1">Понедельник</option>
+          <option value="2">Вторник</option>
+          <option value="3">Среда</option>
+          <option value="4">Четверг</option>
+          <option value="5">Пятница</option>
+        </select>
+
+        <div id="editorLessons"></div>
+
+        <button class="add-button" id="addLesson">
+          + Добавить урок
+        </button>
+
+        <button class="save-button" id="saveSchedule">
+          Сохранить изменения
+        </button>
+
+        <p id="saveMessage" class="save-message"></p>
+      </div>
     </div>
   </div>
 
-  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-
-  <script src="app.js?v=4" defer></script>
+  <script type="module" src="script.js"></script>
 </body>
 </html>
