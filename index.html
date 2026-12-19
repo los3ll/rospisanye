@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -6,33 +5,46 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#2b3a67">
   <title>Расписание класса</title>
-  <meta name="description" content="Школьное расписание класса: текущий урок, уроки на день, быстрый доступ без регистрации.">
+  <meta name="description" content="Школьное расписание класса: текущий урок, кабинет и уроки на день. Без регистрации.">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 
+  <!-- Погода на фоне: облака, дождь, снег, звёзды -->
+  <div class="fx" id="fx" data-mood="none" data-day="1" aria-hidden="true">
+    <div class="fx-sun"></div>
+    <div class="fx-clouds" id="fxClouds"></div>
+    <canvas id="fxCanvas"></canvas>
+  </div>
+
   <div class="app">
+
+    <!-- Если app.js не загрузился, эта плашка так и останется на экране -->
+    <div class="js-error" id="jsError" role="alert">
+      Скрипт не запустился. Проверь, что файл app.js лежит в репозитории рядом с index.html (имя ровно app.js), и обнови страницу.
+    </div>
+    <noscript><div class="js-error">Для работы расписания нужен включённый JavaScript.</div></noscript>
 
     <!-- ===== Верхняя панель ===== -->
     <header class="topbar">
       <div class="day-switch" role="group" aria-label="Переключение дня недели">
         <button class="icon-btn" id="prevDay" type="button" aria-label="Предыдущий день">&lt;</button>
-        <h1 class="day-title" id="dayTitle" aria-live="polite">Понедельник</h1>
+        <h1 class="day-title" id="dayTitle" aria-live="polite">Загрузка…</h1>
         <button class="icon-btn" id="nextDay" type="button" aria-label="Следующий день">&gt;</button>
       </div>
 
       <div class="topbar-info">
-        <span class="badge" id="weatherBadge" title="Погода сейчас">Шымкент: +4°C</span>
+        <span class="badge" id="weatherBadge" title="Погода сейчас">Шымкент: —</span>
         <span class="badge badge-sync" id="syncBadge" data-state="local" title="Где хранятся данные">Локально</span>
       </div>
 
       <div class="topbar-actions">
-        <button class="btn" id="editBtn" type="button">Изменить</button>
-        <button class="btn btn-primary" id="saveBtn" type="button" hidden>Сохранить всем</button>
+        <button class="btn btn-sm btn-primary" id="saveBtn" type="button" hidden>Сохранить всем</button>
+        <button class="btn btn-sm" id="editBtn" type="button">Изменить</button>
       </div>
     </header>
 
@@ -42,10 +54,10 @@
       <!-- Левая панель: статус -->
       <section class="card status-card" id="statusCard" data-mode="schedule" aria-labelledby="statusTitle">
         <span class="status-tag" id="statusTag">РАСПИСАНИЕ</span>
-        <div class="status-icon" id="statusIcon" aria-hidden="true">📚</div>
-        <h2 class="status-title" id="statusTitle">Расписание</h2>
-        <p class="status-subtitle" id="statusSubtitle">Выберите день</p>
-        <div class="status-big" id="statusBig">Понедельник</div>
+        <div class="status-icon" id="statusIcon" aria-hidden="true">⏳</div>
+        <h2 class="status-title" id="statusTitle">Загрузка…</h2>
+        <p class="status-subtitle" id="statusSubtitle"></p>
+        <div class="status-big" id="statusBig"></div>
       </section>
 
       <!-- Правая панель: уроки -->
@@ -53,14 +65,12 @@
         <div class="lessons-head">
           <h2 id="lessonsHeading">Уроки</h2>
           <div class="segmented" id="filterSwitch" role="tablist" aria-label="Фильтр уроков">
-            <button type="button" role="tab" class="segmented-btn is-active" data-filter="all" aria-selected="true">Все уроки</button>
-            <button type="button" role="tab" class="segmented-btn" data-filter="next" aria-selected="false">Далее</button>
+            <button type="button" role="tab" class="segmented-btn" data-filter="all" aria-selected="false">Все уроки</button>
+            <button type="button" role="tab" class="segmented-btn is-active" data-filter="next" aria-selected="true">Далее</button>
           </div>
         </div>
 
-        <ol class="lessons-list" id="lessonsList" aria-live="polite">
-          <!-- Уроки рендерятся из app.js -->
-        </ol>
+        <ol class="lessons-list" id="lessonsList" aria-live="polite"></ol>
 
         <p class="empty" id="lessonsEmpty" hidden>Уроков нет</p>
 
@@ -70,7 +80,7 @@
     </main>
   </div>
 
-  <!-- ===== Шаблон строки урока (используется в app.js) ===== -->
+  <!-- ===== Шаблон строки урока ===== -->
   <template id="lessonTemplate">
     <li class="lesson">
       <div class="lesson-time">
@@ -82,7 +92,6 @@
       </div>
       <div class="lesson-room"></div>
 
-      <!-- Поля редактирования (видны только в режиме редактирования) -->
       <div class="lesson-edit" hidden>
         <input class="input edit-name" type="text" placeholder="Предмет" aria-label="Название предмета">
         <input class="input edit-start" type="time" aria-label="Начало урока">
@@ -113,9 +122,8 @@
     </div>
   </div>
 
-  <!-- ===== Уведомления ===== -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="app.js" defer></script>
+  <script src="app.js?v=3" defer></script>
 </body>
 </html>
