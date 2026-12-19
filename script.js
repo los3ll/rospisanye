@@ -81,7 +81,7 @@ const defaultSchedule = {
 const $ = id => document.getElementById(id);
 
 const dayDuration = 86400000;
-const timezoneOffset = 5 * 60 * 60 * 1000;
+const timezoneOffset = 5 * 3600000;
 
 const reducedMotion = window.matchMedia(
   "(prefers-reduced-motion: reduce)"
@@ -91,7 +91,6 @@ let schedule = JSON.parse(JSON.stringify(defaultSchedule));
 
 let today = getDayNumber();
 let selectedDate = today;
-let filter = "all";
 
 let lastHeroKey = "";
 let lastLessonsKey = "";
@@ -103,11 +102,6 @@ let firebaseReady = false;
 let firebaseError = "";
 let isSaving = false;
 let originalLessons = "";
-
-let weatherAnimation = null;
-let animationType = "none";
-let particles = [];
-let lastFrame = 0;
 
 function getLocalTime() {
   return Date.now() + timezoneOffset;
@@ -126,8 +120,8 @@ function getCurrentMinutes() {
 }
 
 function getMinutes(value) {
-  const [h, m] = value.split(":").map(Number);
-  return h * 60 + m;
+  const [hours, minutes] = value.split(":").map(Number);
+  return hours * 60 + minutes;
 }
 
 function getDateLabel(date) {
@@ -139,19 +133,6 @@ function getDateLabel(date) {
       month: "long"
     }
   );
-}
-
-function formatRemaining(value) {
-  if (value <= 0) return "0 мин";
-
-  if (value >= 60) {
-    const hours = Math.floor(value / 60);
-    const minutes = value % 60;
-
-    return `${hours} ч ${minutes} мин`;
-  }
-
-  return `${value} мин`;
 }
 
 function setText(id, value) {
@@ -207,12 +188,10 @@ function serializeSchedule(data) {
   const result = {};
 
   for (let day = 0; day < 7; day++) {
-    result[String(day)] = (data[day] || []).map(
-      lesson => ({
-        subject: lesson[0],
-        room: lesson[1] || "—"
-      })
-    );
+    result[day] = (data[day] || []).map(lesson => ({
+      subject: lesson[0],
+      room: lesson[1] || "—"
+    }));
   }
 
   return result;
@@ -289,8 +268,8 @@ async function connectFirebase() {
           const data = snapshot.data();
 
           if (!data.days) {
-            firebaseError = "Не найдено расписание в базе";
             firebaseReady = false;
+            firebaseError = "Не найдено расписание";
             return;
           }
 
@@ -345,7 +324,7 @@ async function saveFirebase(day, lessons) {
 
       if (JSON.stringify(remote[day]) !== previous) {
         throw new Error(
-          "Расписание уже изменили. Открой редактор заново."
+          "Этот день уже изменили. Открой редактор заново."
         );
       }
 
@@ -389,6 +368,8 @@ function animateElement(element, direction = 0, delay = 0) {
     animation.cancel();
   });
 
+  const opacity = getComputedStyle(element).opacity;
+
   element.animate(
     [
       {
@@ -396,7 +377,7 @@ function animateElement(element, direction = 0, delay = 0) {
         transform: `translate3d(${direction * 15}px, 8px, 0)`
       },
       {
-        opacity: getComputedStyle(element).opacity,
+        opacity,
         transform: "translate3d(0, 0, 0)"
       }
     ],
@@ -413,9 +394,7 @@ function getDayState(day, minute) {
   const lessons = schedule[day] || [];
 
   if (day >= 5 || !lessons.length) {
-    return {
-      type: "rest"
-    };
+    return { type: "rest" };
   }
 
   if (selectedDate !== today) {
@@ -426,9 +405,7 @@ function getDayState(day, minute) {
   }
 
   if (minute < 480) {
-    return {
-      type: "rest"
-    };
+    return { type: "rest" };
   }
 
   for (let i = 0; i < lessons.length; i++) {
@@ -452,9 +429,7 @@ function getDayState(day, minute) {
     }
   }
 
-  return {
-    type: "rest"
-  };
+  return { type: "rest" };
 }
 
 function roomLabel(room) {
@@ -502,8 +477,6 @@ function renderStatus(day, minute, direction = 0) {
 
   const resting = state.type === "rest";
 
-  $("heroCard").classList.toggle("resting", resting);
-
   $("heroContent").hidden = resting;
   $("restMessage").hidden = !resting;
 
@@ -531,7 +504,7 @@ function renderStatus(day, minute, direction = 0) {
     setText(
       "timeLeft",
       state.type === "lesson"
-        ? `Осталось ${formatRemaining(state.remaining)}`
+        ? `Осталось ${state.remaining} мин`
         : ""
     );
 
@@ -547,7 +520,7 @@ function renderStatus(day, minute, direction = 0) {
 
     setText(
       "timeLeft",
-      `До урока ${formatRemaining(state.remaining)}`
+      `До урока ${state.remaining} мин`
     );
 
     showNext(day, index);
@@ -566,6 +539,8 @@ function renderLessons(day, minute, direction = 0) {
   const lessons = schedule[day] || [];
   const isToday = selectedDate === today;
 
+  $("lessonsCard").hidden = !lessons.length || day >= 5;
+
   const states = lessons.map((lesson, index) => {
     const start = getMinutes(times[index][0]);
     const end = getMinutes(times[index][1]);
@@ -579,7 +554,6 @@ function renderLessons(day, minute, direction = 0) {
   const key = JSON.stringify([
     selectedDate,
     lessons,
-    filter,
     states
   ]);
 
@@ -590,20 +564,11 @@ function renderLessons(day, minute, direction = 0) {
   const list = $("lessonList");
 
   list.replaceChildren();
-  setText("emptyMessage", "");
 
-  if (!lessons.length || day >= 5) {
-    setText("emptyMessage", "отдых;)");
-    animateElement($("emptyMessage"), direction);
-    return;
-  }
-
-  let visibleIndex = 0;
+  if (!lessons.length || day >= 5) return;
 
   lessons.forEach((lesson, index) => {
     const state = states[index];
-
-    if (filter === "next" && state.passed) return;
 
     const item = document.createElement("div");
 
@@ -639,16 +604,11 @@ function renderLessons(day, minute, direction = 0) {
       `${times[index][0]} — ${times[index][1]}`;
 
     item.append(number, details, hours);
+
     list.appendChild(item);
 
-    animateElement(item, direction, visibleIndex * 30);
-
-    visibleIndex++;
+    animateElement(item, direction, index * 30);
   });
-
-  if (!list.children.length) {
-    setText("emptyMessage", "На сегодня всё");
-  }
 }
 
 function render(direction = 0) {
@@ -694,25 +654,9 @@ $("todayButton").onclick = () => {
   animateElement($("todayButton"));
 };
 
-document.querySelectorAll(".filter-button").forEach(button => {
-  button.onclick = () => {
-    if (filter === button.dataset.filter) return;
-
-    filter = button.dataset.filter;
-
-    document.querySelectorAll(".filter-button").forEach(other => {
-      other.classList.toggle("active", other === button);
-    });
-
-    renderLessons(
-      getWeekday(selectedDate),
-      getCurrentMinutes()
-    );
-  };
-});
-
 function openPin() {
   $("pinInput").value = "";
+
   setText("pinError", "");
 
   $("pinModal").classList.add("open");
@@ -823,9 +767,7 @@ function renderEditor() {
 function collectEditor() {
   const result = [];
 
-  const rows = document.querySelectorAll(".edit-lesson");
-
-  rows.forEach(row => {
+  document.querySelectorAll(".edit-lesson").forEach(row => {
     const inputs = row.querySelectorAll("input");
 
     const subject = inputs[0].value.trim();
@@ -895,6 +837,34 @@ $("saveSchedule").onclick = async () => {
 const canvas = $("weatherCanvas");
 const ctx = canvas.getContext("2d");
 
+let weatherAnimation = null;
+let animationType = "none";
+let particles = [];
+let lastFrame = 0;
+
+let previewIndex = -1;
+let previewTimer = null;
+let previewActive = false;
+
+let realWeather = {
+  type: "cloudy",
+  icon: "☁️",
+  day: getCurrentMinutes() >= 360 &&
+       getCurrentMinutes() < 1200
+};
+
+const weatherTests = [
+  { type: "rainy", icon: "🌧️", day: true },
+  { type: "snowy", icon: "❄️", day: false },
+  { type: "storm", icon: "⛈️", day: false },
+  { type: "cloudy", icon: "☁️", day: true },
+  { type: "foggy", icon: "🌫️", day: true },
+  { type: "drizzle", icon: "🌦️", day: true },
+  { type: "hail", icon: "🧊", day: false },
+  { type: "sunny", icon: "☀️", day: true },
+  { type: "sunny", icon: "🌙", day: false }
+];
+
 function resizeCanvas() {
   if (!ctx) return;
 
@@ -908,34 +878,89 @@ function resizeCanvas() {
 
 window.addEventListener("resize", resizeCanvas);
 
-function weatherInfo(code, isDay) {
+function getWeatherInfo(code, day) {
   if (code === 0) {
-    return [isDay ? "☀️" : "🌙", "sunny"];
+    return {
+      type: "sunny",
+      icon: day ? "☀️" : "🌙",
+      day
+    };
   }
 
-  if ([1, 2].includes(code)) {
-    return [isDay ? "🌤️" : "☁️", "cloudy"];
+  if ([1, 2, 3].includes(code)) {
+    return {
+      type: "cloudy",
+      icon: day && code < 3 ? "🌤️" : "☁️",
+      day
+    };
   }
 
-  if ([3, 45, 48].includes(code)) {
-    return ["☁️", "cloudy"];
+  if ([45, 48].includes(code)) {
+    return {
+      type: "foggy",
+      icon: "🌫️",
+      day
+    };
+  }
+
+  if ([51, 53, 55, 56, 57].includes(code)) {
+    return {
+      type: "drizzle",
+      icon: "🌦️",
+      day
+    };
+  }
+
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) {
+    return {
+      type: "rainy",
+      icon: "🌧️",
+      day
+    };
   }
 
   if ([71, 73, 75, 77, 85, 86].includes(code)) {
-    return ["❄️", "snowy"];
+    return {
+      type: "snowy",
+      icon: "❄️",
+      day
+    };
   }
 
-  if (
-    [
-      51, 53, 55, 56, 57,
-      61, 63, 65, 66, 67,
-      80, 81, 82, 95, 96, 99
-    ].includes(code)
-  ) {
-    return ["🌧️", "rainy"];
+  if ([95, 97].includes(code)) {
+    return {
+      type: "storm",
+      icon: "⛈️",
+      day
+    };
   }
 
-  return ["☁️", "cloudy"];
+  if ([96, 99].includes(code)) {
+    return {
+      type: "hail",
+      icon: "🧊",
+      day
+    };
+  }
+
+  return {
+    type: "cloudy",
+    icon: "☁️",
+    day
+  };
+}
+
+function applyWeather(weather) {
+  const theme =
+    `sky ${weather.type} ${weather.day ? "day" : "night"}`;
+
+  if ($("sky").className !== theme) {
+    $("sky").className = theme;
+  }
+
+  setText("weatherEmoji", weather.icon);
+
+  startWeatherAnimation(weather.type);
 }
 
 async function loadWeather() {
@@ -947,20 +972,21 @@ async function loadWeather() {
       "&current=temperature_2m,weather_code,is_day" +
       "&timezone=Asia%2FAlmaty";
 
-    const response = await fetch(url);
+    const response = await fetch(url, {
+      cache: "no-store"
+    });
 
     if (!response.ok) {
       throw new Error("Weather unavailable");
     }
 
     const data = await response.json();
+
     const current = data.current;
 
-    const isDay = Boolean(current.is_day);
-
-    const info = weatherInfo(
+    realWeather = getWeatherInfo(
       current.weather_code,
-      isDay
+      Boolean(current.is_day)
     );
 
     setText(
@@ -968,52 +994,89 @@ async function loadWeather() {
       `${Math.round(current.temperature_2m)}°`
     );
 
-    setText("weatherEmoji", info[0]);
-
-    const theme =
-      `weather-background ${info[1]} ${isDay ? "day" : "night"}`;
-
-    if ($("weatherBackground").className !== theme) {
-      $("weatherBackground").className = theme;
+    if (!previewActive) {
+      applyWeather(realWeather);
     }
 
-    startWeatherAnimation(info[1]);
-
   } catch {
-    const hour = Math.floor(getCurrentMinutes() / 60);
+    const minute = getCurrentMinutes();
 
-    $("weatherBackground").classList.toggle(
-      "night",
-      hour < 6 || hour >= 20
-    );
+    realWeather.day = minute >= 360 && minute < 1200;
 
-    $("weatherBackground").classList.toggle(
-      "day",
-      hour >= 6 && hour < 20
-    );
+    if (!previewActive) {
+      applyWeather(realWeather);
+    }
   }
 }
 
+$("weatherButton").onclick = () => {
+  previewIndex = (previewIndex + 1) % weatherTests.length;
+
+  previewActive = true;
+
+  clearTimeout(previewTimer);
+
+  $("weatherButton").classList.add("preview");
+
+  applyWeather(weatherTests[previewIndex]);
+
+  previewTimer = setTimeout(() => {
+    previewActive = false;
+    previewIndex = -1;
+
+    $("weatherButton").classList.remove("preview");
+
+    applyWeather(realWeather);
+  }, 15000);
+};
+
 function createParticles() {
-  const rain = animationType === "rainy";
+  const mobile = window.innerWidth < 600;
 
-  const count = window.innerWidth < 600
-    ? rain ? 75 : 50
-    : rain ? 140 : 95;
+  const counts = {
+    rainy: mobile ? 105 : 190,
+    drizzle: mobile ? 65 : 120,
+    snowy: mobile ? 70 : 135,
+    storm: mobile ? 135 : 230,
+    hail: mobile ? 80 : 150
+  };
 
-  particles = Array.from({ length: count }, () => ({
-    x: Math.random() * window.innerWidth,
-    y: Math.random() * window.innerHeight,
-    speed: rain
-      ? 350 + Math.random() * 450
-      : 28 + Math.random() * 55,
-    size: rain
-      ? 10 + Math.random() * 14
-      : 1 + Math.random() * 2.5,
-    drift: Math.random() * 20 - 10,
-    phase: Math.random() * Math.PI * 2,
-    opacity: 0.25 + Math.random() * 0.5
-  }));
+  const count = counts[animationType] || 0;
+
+  particles = Array.from({ length: count }, () => {
+    let speed = 400 + Math.random() * 450;
+    let size = 10 + Math.random() * 15;
+
+    if (animationType === "snowy") {
+      speed = 22 + Math.random() * 55;
+      size = 1 + Math.random() * 2.8;
+    }
+
+    if (animationType === "drizzle") {
+      speed = 200 + Math.random() * 230;
+      size = 4 + Math.random() * 5;
+    }
+
+    if (animationType === "storm") {
+      speed = 550 + Math.random() * 500;
+      size = 14 + Math.random() * 20;
+    }
+
+    if (animationType === "hail") {
+      speed = 400 + Math.random() * 400;
+      size = 1.4 + Math.random() * 2;
+    }
+
+    return {
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
+      speed,
+      size,
+      phase: Math.random() * Math.PI * 2,
+      drift: Math.random() * 20 - 10,
+      opacity: 0.3 + Math.random() * 0.55
+    };
+  });
 }
 
 function drawWeather(timestamp) {
@@ -1031,45 +1094,73 @@ function drawWeather(timestamp) {
 
   ctx.clearRect(0, 0, width, height);
 
-  const rain = animationType === "rainy";
-
   particles.forEach(p => {
     p.y += p.speed * delta;
 
-    if (rain) {
-      p.x -= 85 * delta;
-
-      ctx.strokeStyle =
-        `rgba(190,215,255,${p.opacity * 0.45})`;
-
-      ctx.lineWidth = 1.1;
-
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.x - 3, p.y + p.size);
-      ctx.stroke();
-
-    } else {
+    if (animationType === "snowy") {
       p.x += (
-        Math.sin(timestamp / 1200 + p.phase) * 14 +
+        Math.sin(timestamp / 1300 + p.phase) * 20 +
         p.drift
       ) * delta;
 
       ctx.fillStyle =
-        `rgba(240,247,255,${p.opacity})`;
+        `rgba(242,248,255,${p.opacity})`;
 
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.fill();
+
+    } else if (animationType === "hail") {
+      p.x -= 45 * delta;
+
+      ctx.fillStyle =
+        `rgba(205,230,255,${p.opacity})`;
+
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+
+    } else {
+      const storm = animationType === "storm";
+      const drizzle = animationType === "drizzle";
+
+      const wind = storm ? 210 : drizzle ? 35 : 95;
+
+      p.x -= wind * delta;
+
+      const opacity = drizzle
+        ? p.opacity * 0.38
+        : p.opacity * 0.57;
+
+      ctx.strokeStyle =
+        `rgba(190,218,255,${opacity})`;
+
+      ctx.lineWidth = drizzle ? 0.8 : 1.2;
+
+      ctx.beginPath();
+
+      ctx.moveTo(p.x, p.y);
+
+      ctx.lineTo(
+        p.x - (wind / p.speed) * p.size,
+        p.y + p.size
+      );
+
+      ctx.stroke();
     }
 
-    if (p.y > height + 20) {
-      p.y = -25;
+    if (p.y > height + 25) {
+      p.y = -30;
       p.x = Math.random() * width;
     }
 
-    if (p.x < -20) p.x = width + 20;
-    if (p.x > width + 20) p.x = -20;
+    if (p.x < -25) {
+      p.x = width + 25;
+    }
+
+    if (p.x > width + 25) {
+      p.x = -25;
+    }
   });
 
   weatherAnimation = requestAnimationFrame(drawWeather);
@@ -1106,7 +1197,15 @@ function restartWeatherAnimation() {
 }
 
 function startWeatherAnimation(type) {
-  const nextType = ["rainy", "snowy"].includes(type)
+  const supported = [
+    "rainy",
+    "drizzle",
+    "snowy",
+    "storm",
+    "hail"
+  ];
+
+  const nextType = supported.includes(type)
     ? type
     : "none";
 
@@ -1142,13 +1241,7 @@ if (reducedMotion.addEventListener) {
 function init() {
   loadLocal();
   resizeCanvas();
-
-  const hour = Math.floor(getCurrentMinutes() / 60);
-
-  $("weatherBackground").classList.add(
-    hour >= 6 && hour < 20 ? "day" : "night"
-  );
-
+  applyWeather(realWeather);
   updateClock();
   connectFirebase();
   loadWeather();
