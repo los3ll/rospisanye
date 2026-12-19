@@ -100,8 +100,8 @@ let filter = "all";
 let db = null;
 let scheduleRef = null;
 let firebaseReady = false;
-let isSaving = false;
 let isInitializing = false;
+let isSaving = false;
 
 let lastHeroKey = "";
 let lastLessonsKey = "";
@@ -186,18 +186,50 @@ function normalizeSchedule(data) {
   for (let day = 0; day < 7; day++) {
     const lessons = data?.[day];
 
-    result[day] = Array.isArray(lessons)
-      ? lessons
-          .slice(0, 7)
-          .filter(lesson =>
-            Array.isArray(lesson) &&
-            String(lesson[0] || "").trim()
-          )
-          .map(lesson => [
-            String(lesson[0]).trim(),
-            String(lesson[1] || "—").trim()
-          ])
-      : JSON.parse(JSON.stringify(defaultSchedule[day]));
+    if (Array.isArray(lessons)) {
+      result[day] = lessons
+        .slice(0, 7)
+        .filter(lesson =>
+          lesson &&
+          String(
+            Array.isArray(lesson)
+              ? lesson[0] || ""
+              : lesson.subject || ""
+          ).trim()
+        )
+        .map(lesson => {
+          if (Array.isArray(lesson)) {
+            return [
+              String(lesson[0] || "").trim(),
+              String(lesson[1] || "—").trim()
+            ];
+          }
+
+          return [
+            String(lesson.subject || "").trim(),
+            String(lesson.room || "—").trim()
+          ];
+        });
+    } else {
+      result[day] = JSON.parse(
+        JSON.stringify(defaultSchedule[day])
+      );
+    }
+  }
+
+  return result;
+}
+
+function serializeSchedule(data) {
+  const result = {};
+
+  for (let day = 0; day < 7; day++) {
+    result[String(day)] = (data[day] || [])
+      .slice(0, 7)
+      .map(lesson => ({
+        subject: String(lesson[0] || ""),
+        room: String(lesson[1] || "—")
+      }));
   }
 
   return result;
@@ -242,7 +274,7 @@ function showFirebaseError(error) {
 function connectFirebase() {
   try {
     if (typeof firebase === "undefined") {
-      throw new Error("Firebase SDK не загрузился");
+      throw new Error("Firebase SDK не загружен");
     }
 
     if (!firebase.apps.length) {
@@ -264,16 +296,18 @@ function connectFirebase() {
 
           try {
             await scheduleRef.set({
-              days: schedule,
+              days: serializeSchedule(schedule),
               updatedAt: firebase.firestore.FieldValue.serverTimestamp()
             });
+
+            firebaseReady = true;
           } catch (error) {
+            firebaseReady = false;
             showFirebaseError(error);
           } finally {
             isInitializing = false;
           }
 
-          firebaseReady = true;
           return;
         }
 
@@ -316,18 +350,18 @@ async function saveFirebase(updatedSchedule) {
       success: false,
       error: {
         code: "firebase/not-ready",
-        message: "Firestore ещё не подключился. Обнови страницу и попробуй снова."
+        message: "Firebase ещё не подключился. Попробуй снова."
       }
     };
   }
 
   try {
     await scheduleRef.set({
-      days: updatedSchedule,
+      days: serializeSchedule(updatedSchedule),
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
     });
 
-    schedule = updatedSchedule;
+    schedule = normalizeSchedule(updatedSchedule);
     saveLocal();
 
     lastHeroKey = "";
@@ -485,9 +519,6 @@ function renderStatus(day, minute) {
   }
 
   if (state.type === "break") {
-    const next = lessons[state.index];
-    const previous = state.index - 1;
-
     $("heroCard").classList.remove("resting");
     $("nextCard").style.display = "block";
 
@@ -495,7 +526,7 @@ function renderStatus(day, minute) {
     $("currentSubject").textContent = "Перемена ☕";
     $("currentRoom").textContent = "Немного отдыха";
 
-    $("lessonStart").textContent = times[previous][1];
+    $("lessonStart").textContent = times[state.index - 1][1];
     $("lessonEnd").textContent = times[state.index][0];
 
     $("timeLeft").textContent =
@@ -646,7 +677,10 @@ function changeDay(amount) {
       { opacity: 0.3, transform: "translateY(5px)" },
       { opacity: 1, transform: "translateY(0)" }
     ],
-    { duration: 280, easing: "ease-out" }
+    {
+      duration: 280,
+      easing: "ease-out"
+    }
   );
 }
 
@@ -793,7 +827,7 @@ $("saveSchedule").addEventListener("click", async () => {
   }
 
   if (!firebaseReady || !scheduleRef) {
-    alert("Firebase ещё подключается. Попробуй немного позже.");
+    alert("Firebase ещё подключается. Попробуй снова.");
     return;
   }
 
@@ -879,6 +913,7 @@ async function loadWeather() {
     $("weatherEmoji").textContent = info[0];
 
     const background = $("weatherBackground");
+
     const theme = [
       "weather-background",
       info[1],
@@ -890,6 +925,7 @@ async function loadWeather() {
     }
 
     startWeatherAnimation(info[1]);
+
   } catch (error) {
     console.error("Weather:", error);
   }
