@@ -1,4 +1,3 @@
-
 const firebaseConfig = {
   apiKey: "AIzaSyAG5m9YsaGB-BqVx21dULyY8OemUZvg4FA",
   authDomain: "rosp-1.firebaseapp.com",
@@ -10,7 +9,6 @@ const firebaseConfig = {
 };
 
 const PIN = "7337";
-const TIMEZONE = "Asia/Almaty";
 
 const days = [
   "Понедельник",
@@ -20,16 +18,6 @@ const days = [
   "Пятница",
   "Суббота",
   "Воскресенье"
-];
-
-const weekdays = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday"
 ];
 
 const times = [
@@ -92,129 +80,124 @@ const defaultSchedule = {
 
 const $ = id => document.getElementById(id);
 
+const dayDuration = 86400000;
+const timezoneOffset = 5 * 60 * 60 * 1000;
+
+const reducedMotion = window.matchMedia(
+  "(prefers-reduced-motion: reduce)"
+);
+
 let schedule = JSON.parse(JSON.stringify(defaultSchedule));
-let selectedDay = getToday();
-let lastToday = selectedDay;
+
+let today = getDayNumber();
+let selectedDate = today;
 let filter = "all";
+
+let lastHeroKey = "";
+let lastLessonsKey = "";
+let lastMinute = -1;
 
 let db = null;
 let scheduleRef = null;
 let firebaseReady = false;
-let isInitializing = false;
+let firebaseError = "";
 let isSaving = false;
-
-let lastHeroKey = "";
-let lastLessonsKey = "";
+let originalLessons = "";
 
 let weatherAnimation = null;
-let particles = [];
 let animationType = "none";
+let particles = [];
+let lastFrame = 0;
 
-function getTime() {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: TIMEZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23"
-  }).formatToParts(new Date());
-
-  return Object.fromEntries(
-    parts.map(part => [part.type, part.value])
-  );
+function getLocalTime() {
+  return Date.now() + timezoneOffset;
 }
 
-function getDateParts() {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: TIMEZONE,
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    weekday: "long"
-  }).formatToParts(new Date());
-
-  return Object.fromEntries(
-    parts.map(part => [part.type, part.value])
-  );
+function getDayNumber() {
+  return Math.floor(getLocalTime() / dayDuration);
 }
 
-function getToday() {
-  return weekdays.indexOf(getDateParts().weekday);
+function getWeekday(date) {
+  return (date + 3) % 7;
+}
+
+function getCurrentMinutes() {
+  return Math.floor(getLocalTime() / 60000) % 1440;
 }
 
 function getMinutes(value) {
-  const [hours, minutes] = value.split(":").map(Number);
-  return hours * 60 + minutes;
+  const [h, m] = value.split(":").map(Number);
+  return h * 60 + m;
 }
 
-function currentMinutes() {
-  const time = getTime();
-  return Number(time.hour) * 60 + Number(time.minute);
+function getDateLabel(date) {
+  return new Date(date * dayDuration).toLocaleDateString(
+    "ru-RU",
+    {
+      timeZone: "UTC",
+      day: "numeric",
+      month: "long"
+    }
+  );
 }
 
 function formatRemaining(value) {
   if (value <= 0) return "0 мин";
 
   if (value >= 60) {
-    return `${Math.floor(value / 60)} ч ${value % 60} мин`;
+    const hours = Math.floor(value / 60);
+    const minutes = value % 60;
+
+    return `${hours} ч ${minutes} мин`;
   }
 
   return `${value} мин`;
 }
 
-function getDateLabel(day) {
-  const date = getDateParts();
+function setText(id, value) {
+  const element = $(id);
 
-  const selected = new Date(
-    Date.UTC(
-      Number(date.year),
-      Number(date.month) - 1,
-      Number(date.day) + day - getToday()
-    )
-  );
-
-  return selected.toLocaleDateString("ru-RU", {
-    timeZone: "UTC",
-    day: "numeric",
-    month: "long"
-  });
+  if (element.textContent !== value) {
+    element.textContent = value;
+  }
 }
 
 function normalizeSchedule(data) {
   const result = {};
 
   for (let day = 0; day < 7; day++) {
-    const lessons = data?.[day];
+    const source = data?.[day];
 
-    if (Array.isArray(lessons)) {
-      result[day] = lessons
-        .slice(0, 7)
-        .filter(lesson =>
-          lesson &&
-          String(
-            Array.isArray(lesson)
-              ? lesson[0] || ""
-              : lesson.subject || ""
-          ).trim()
-        )
-        .map(lesson => {
-          if (Array.isArray(lesson)) {
-            return [
-              String(lesson[0] || "").trim(),
-              String(lesson[1] || "—").trim()
-            ];
-          }
+    if (day >= 5) {
+      result[day] = [];
+      continue;
+    }
 
-          return [
-            String(lesson.subject || "").trim(),
-            String(lesson.room || "—").trim()
-          ];
-        });
-    } else {
+    if (!Array.isArray(source)) {
       result[day] = JSON.parse(
         JSON.stringify(defaultSchedule[day])
       );
+
+      continue;
     }
+
+    result[day] = source
+      .slice(0, 7)
+      .map(lesson => {
+        const subject = Array.isArray(lesson)
+          ? lesson[0]
+          : lesson?.subject;
+
+        const room = Array.isArray(lesson)
+          ? lesson[1]
+          : lesson?.room;
+
+        return [
+          String(subject || "").trim().slice(0, 70),
+          String(room || "—").trim().slice(0, 20)
+        ];
+      })
+      .filter(lesson => lesson[0]);
   }
 
   return result;
@@ -224,26 +207,15 @@ function serializeSchedule(data) {
   const result = {};
 
   for (let day = 0; day < 7; day++) {
-    result[String(day)] = (data[day] || [])
-      .slice(0, 7)
-      .map(lesson => ({
-        subject: String(lesson[0] || ""),
-        room: String(lesson[1] || "—")
-      }));
+    result[String(day)] = (data[day] || []).map(
+      lesson => ({
+        subject: lesson[0],
+        room: lesson[1] || "—"
+      })
+    );
   }
 
   return result;
-}
-
-function saveLocal() {
-  try {
-    localStorage.setItem(
-      "classSchedule",
-      JSON.stringify(schedule)
-    );
-  } catch (error) {
-    console.error(error);
-  }
 }
 
 function loadLocal() {
@@ -253,28 +225,45 @@ function loadLocal() {
     if (saved) {
       schedule = normalizeSchedule(JSON.parse(saved));
     }
-  } catch {
-    schedule = JSON.parse(JSON.stringify(defaultSchedule));
-  }
+  } catch {}
 }
 
-function showFirebaseError(error) {
-  console.error("Firebase error:", error);
-
-  const code = error?.code || "unknown";
-  const message = error?.message || "Неизвестная ошибка";
-
-  alert(
-    "Ошибка Firebase\n\n" +
-    "Код: " + code +
-    "\n\nПричина: " + message
-  );
-}
-
-function connectFirebase() {
+function saveLocal() {
   try {
-    if (typeof firebase === "undefined") {
-      throw new Error("Firebase SDK не загружен");
+    localStorage.setItem(
+      "classSchedule",
+      JSON.stringify(schedule)
+    );
+  } catch {}
+}
+
+function loadFirebaseScript(name) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+
+    script.src =
+      "https://www.gstatic.com/firebasejs/10.12.2/firebase-" +
+      name +
+      "-compat.js";
+
+    script.onload = resolve;
+
+    script.onerror = () => {
+      reject(new Error("Не удалось загрузить Firebase"));
+    };
+
+    document.head.appendChild(script);
+  });
+}
+
+async function connectFirebase() {
+  try {
+    if (!window.firebase) {
+      await loadFirebaseScript("app");
+    }
+
+    if (!window.firebase.firestore) {
+      await loadFirebaseScript("firestore");
     }
 
     if (!firebase.apps.length) {
@@ -283,113 +272,163 @@ function connectFirebase() {
 
     db = firebase.firestore();
 
-    scheduleRef = db
-      .collection("schedule")
-      .doc("main");
+    scheduleRef = db.collection("schedule").doc("main");
 
     scheduleRef.onSnapshot(
-      async snapshot => {
-        if (!snapshot.exists) {
-          if (isInitializing) return;
+      {
+        includeMetadataChanges: true
+      },
+      snapshot => {
+        if (snapshot.metadata.hasPendingWrites) return;
 
-          isInitializing = true;
-
-          try {
-            await scheduleRef.set({
-              days: serializeSchedule(schedule),
-              updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-            });
-
-            firebaseReady = true;
-          } catch (error) {
-            firebaseReady = false;
-            showFirebaseError(error);
-          } finally {
-            isInitializing = false;
-          }
-
+        if (!snapshot.exists && snapshot.metadata.fromCache) {
           return;
         }
 
-        const data = snapshot.data();
+        if (snapshot.exists) {
+          const data = snapshot.data();
 
-        if (!data || !data.days) return;
+          if (!data.days) {
+            firebaseError = "Не найдено расписание в базе";
+            firebaseReady = false;
+            return;
+          }
 
-        const remoteSchedule = normalizeSchedule(data.days);
+          const updated = normalizeSchedule(data.days);
 
-        if (
-          JSON.stringify(schedule) !==
-          JSON.stringify(remoteSchedule)
-        ) {
-          schedule = remoteSchedule;
-          saveLocal();
-
-          lastHeroKey = "";
-          lastLessonsKey = "";
-
-          render();
+          if (
+            JSON.stringify(updated) !== JSON.stringify(schedule)
+          ) {
+            schedule = updated;
+            saveLocal();
+            render();
+          }
         }
 
         firebaseReady = true;
+        firebaseError = "";
       },
       error => {
         firebaseReady = false;
-        showFirebaseError(error);
+        firebaseError = error.code || error.message;
       }
     );
 
   } catch (error) {
     firebaseReady = false;
-    showFirebaseError(error);
+    firebaseError = error.message;
   }
 }
 
-async function saveFirebase(updatedSchedule) {
+async function saveFirebase(day, lessons) {
   if (!firebaseReady || !scheduleRef) {
-    return {
-      success: false,
-      error: {
-        code: "firebase/not-ready",
-        message: "Firebase ещё не подключился. Попробуй снова."
+    throw new Error(
+      firebaseError || "Нет подключения к Firebase"
+    );
+  }
+
+  const formatted = lessons.map(lesson => ({
+    subject: lesson[0],
+    room: lesson[1] || "—"
+  }));
+
+  const previous = originalLessons;
+
+  await db.runTransaction(async transaction => {
+    const snapshot = await transaction.get(scheduleRef);
+
+    const updatedAt =
+      firebase.firestore.FieldValue.serverTimestamp();
+
+    if (snapshot.exists) {
+      const remote = normalizeSchedule(snapshot.data().days);
+
+      if (JSON.stringify(remote[day]) !== previous) {
+        throw new Error(
+          "Расписание уже изменили. Открой редактор заново."
+        );
       }
-    };
+
+      transaction.set(
+        scheduleRef,
+        {
+          days: {
+            [day]: formatted
+          },
+          updatedAt
+        },
+        {
+          merge: true
+        }
+      );
+
+    } else {
+      const updated = {
+        ...schedule,
+        [day]: lessons
+      };
+
+      transaction.set(scheduleRef, {
+        days: serializeSchedule(updated),
+        updatedAt
+      });
+    }
+  });
+}
+
+function animateElement(element, direction = 0, delay = 0) {
+  if (
+    !element ||
+    !element.animate ||
+    reducedMotion.matches
+  ) {
+    return;
   }
 
-  try {
-    await scheduleRef.set({
-      days: serializeSchedule(updatedSchedule),
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
+  element.getAnimations().forEach(animation => {
+    animation.cancel();
+  });
 
-    schedule = normalizeSchedule(updatedSchedule);
-    saveLocal();
-
-    lastHeroKey = "";
-    lastLessonsKey = "";
-
-    return { success: true };
-
-  } catch (error) {
-    return {
-      success: false,
-      error
-    };
-  }
+  element.animate(
+    [
+      {
+        opacity: 0,
+        transform: `translate3d(${direction * 15}px, 8px, 0)`
+      },
+      {
+        opacity: getComputedStyle(element).opacity,
+        transform: "translate3d(0, 0, 0)"
+      }
+    ],
+    {
+      duration: 320,
+      delay,
+      easing: "cubic-bezier(.22,.61,.36,1)",
+      fill: "backwards"
+    }
+  );
 }
 
 function getDayState(day, minute) {
   const lessons = schedule[day] || [];
 
   if (day >= 5 || !lessons.length) {
-    return { type: "rest", day };
+    return {
+      type: "rest"
+    };
   }
 
-  if (day !== getToday()) {
-    return { type: "preview", day, index: 0 };
+  if (selectedDate !== today) {
+    return {
+      type: "preview",
+      index: 0
+    };
   }
 
-  if (minute < getMinutes("08:00")) {
-    return { type: "upcoming", day, index: 0 };
+  if (minute < 480) {
+    return {
+      type: "rest"
+    };
   }
 
   for (let i = 0; i < lessons.length; i++) {
@@ -397,218 +436,186 @@ function getDayState(day, minute) {
     const end = getMinutes(times[i][1]);
 
     if (minute >= start && minute < end) {
-      return { type: "lesson", day, index: i };
+      return {
+        type: "lesson",
+        index: i,
+        remaining: end - minute
+      };
+    }
+
+    if (minute < start && i > 0) {
+      return {
+        type: "break",
+        index: i,
+        remaining: start - minute
+      };
     }
   }
 
-  for (let i = 0; i < lessons.length; i++) {
-    const start = getMinutes(times[i][0]);
-
-    if (minute < start) {
-      const previousEnd = i > 0
-        ? getMinutes(times[i - 1][1])
-        : 0;
-
-      if (i > 0 && minute >= previousEnd) {
-        return { type: "break", day, index: i };
-      }
-
-      return { type: "upcoming", day, index: i };
-    }
-  }
-
-  return { type: "rest", day };
+  return {
+    type: "rest"
+  };
 }
 
-function animateHero() {
-  const resting = $("heroCard").classList.contains("resting");
-  const target = resting ? $("restMessage") : $("heroContent");
-
-  target.animate(
-    [
-      { opacity: 0, transform: "translateY(9px)" },
-      { opacity: 1, transform: "translateY(0)" }
-    ],
-    {
-      duration: 350,
-      easing: "ease-out"
-    }
-  );
-}
-
-function showRest() {
-  $("heroCard").classList.add("resting");
-  $("restMessage").textContent = "отдых;)";
-  $("nextCard").style.display = "none";
-}
-
-function showLesson(lesson, index, label, minute, live) {
-  $("heroCard").classList.remove("resting");
-  $("nextCard").style.display = "block";
-
-  $("heroLabel").textContent = label;
-  $("currentSubject").textContent = lesson[0];
-
-  $("currentRoom").textContent = lesson[1] === "—"
-    ? "Кабинет не указан"
-    : `Кабинет ${lesson[1]}`;
-
-  $("lessonStart").textContent = times[index][0];
-  $("lessonEnd").textContent = times[index][1];
-
-  if (live) {
-    const remaining = getMinutes(times[index][1]) - minute;
-    $("timeLeft").textContent =
-      `Осталось ${formatRemaining(remaining)}`;
-  } else if (label === "СКОРО") {
-    const remaining = getMinutes(times[index][0]) - minute;
-    $("timeLeft").textContent =
-      `Начало через ${formatRemaining(remaining)}`;
-  } else {
-    $("timeLeft").textContent = "";
-  }
+function roomLabel(room) {
+  if (!room || room === "—") return "";
+  return `Кабинет ${room}`;
 }
 
 function showNext(day, index) {
-  const lesson = schedule[day][index];
+  const lesson = schedule[day]?.[index];
 
   if (!lesson) {
-    $("nextCard").style.display = "none";
+    $("nextCard").hidden = true;
     return;
   }
 
-  $("nextCard").style.display = "block";
-  $("nextSubject").textContent = lesson[0];
+  $("nextCard").hidden = false;
 
-  $("nextDetails").textContent =
-    `${times[index][0]} — ${times[index][1]} · каб. ${lesson[1]}`;
+  setText("nextSubject", lesson[0]);
+
+  const room = lesson[1] && lesson[1] !== "—"
+    ? ` · каб. ${lesson[1]}`
+    : "";
+
+  setText(
+    "nextDetails",
+    `${times[index][0]} — ${times[index][1]}${room}`
+  );
 }
 
-function renderStatus(day, minute) {
+function renderStatus(day, minute, direction = 0) {
   const state = getDayState(day, minute);
   const lessons = schedule[day] || [];
-  const lesson = lessons[state.index];
 
-  const heroKey = JSON.stringify([
-    day,
+  const key = JSON.stringify([
+    selectedDate,
     state.type,
     state.index,
-    lesson || null
+    lessons[state.index],
+    lessons[(state.index ?? -2) + 1]
   ]);
 
-  const changed = heroKey !== lastHeroKey;
-  lastHeroKey = heroKey;
+  const changed = key !== lastHeroKey;
 
-  if (state.type === "rest") {
-    showRest();
+  lastHeroKey = key;
+
+  const resting = state.type === "rest";
+
+  $("heroCard").classList.toggle("resting", resting);
+
+  $("heroContent").hidden = resting;
+  $("restMessage").hidden = !resting;
+
+  if (resting) {
+    $("nextCard").hidden = true;
+
+    if (changed) {
+      animateElement($("restMessage"), direction);
+    }
+
+    return;
   }
 
-  if (state.type === "preview") {
-    showLesson(lessons[0], 0, "", minute, false);
-    showNext(day, 1);
-  }
+  const index = state.index;
 
-  if (state.type === "upcoming") {
-    showLesson(lesson, state.index, "СКОРО", minute, false);
-    showNext(day, state.index + 1);
-  }
+  if (state.type === "lesson" || state.type === "preview") {
+    const lesson = lessons[index];
 
-  if (state.type === "lesson") {
-    showLesson(lesson, state.index, "СЕЙЧАС", minute, true);
-    showNext(day, state.index + 1);
+    setText("currentSubject", lesson[0]);
+    setText("currentRoom", roomLabel(lesson[1]));
+
+    setText("lessonStart", times[index][0]);
+    setText("lessonEnd", times[index][1]);
+
+    setText(
+      "timeLeft",
+      state.type === "lesson"
+        ? `Осталось ${formatRemaining(state.remaining)}`
+        : ""
+    );
+
+    showNext(day, index + 1);
   }
 
   if (state.type === "break") {
-    $("heroCard").classList.remove("resting");
-    $("nextCard").style.display = "block";
+    setText("currentSubject", "Перемена ☕");
+    setText("currentRoom", "");
 
-    $("heroLabel").textContent = "ПЕРЕМЕНА";
-    $("currentSubject").textContent = "Перемена ☕";
-    $("currentRoom").textContent = "Немного отдыха";
+    setText("lessonStart", times[index - 1][1]);
+    setText("lessonEnd", times[index][0]);
 
-    $("lessonStart").textContent = times[state.index - 1][1];
-    $("lessonEnd").textContent = times[state.index][0];
+    setText(
+      "timeLeft",
+      `До урока ${formatRemaining(state.remaining)}`
+    );
 
-    $("timeLeft").textContent =
-      `До урока ${formatRemaining(
-        getMinutes(times[state.index][0]) - minute
-      )}`;
-
-    showNext(day, state.index);
+    showNext(day, index);
   }
 
   if (changed) {
-    animateHero();
-  }
+    animateElement($("heroContent"), direction);
 
-  if (state.type === "lesson") {
-    $("timeLeft").textContent =
-      `Осталось ${formatRemaining(
-        getMinutes(times[state.index][1]) - minute
-      )}`;
-  }
-
-  if (state.type === "upcoming" && day === getToday()) {
-    $("timeLeft").textContent =
-      `Начало через ${formatRemaining(
-        getMinutes(times[state.index][0]) - minute
-      )}`;
-  }
-
-  if (state.type === "break") {
-    $("timeLeft").textContent =
-      `До урока ${formatRemaining(
-        getMinutes(times[state.index][0]) - minute
-      )}`;
+    if (!$("nextCard").hidden) {
+      animateElement($("nextCard"), direction, 50);
+    }
   }
 }
 
-function renderLessons(day, minute) {
-  const list = $("lessonList");
-  const empty = $("emptyMessage");
+function renderLessons(day, minute, direction = 0) {
   const lessons = schedule[day] || [];
-  const today = day === getToday();
+  const isToday = selectedDate === today;
 
-  const states = lessons.map((lesson, index) => ({
-    current: today &&
-      minute >= getMinutes(times[index][0]) &&
-      minute < getMinutes(times[index][1]),
+  const states = lessons.map((lesson, index) => {
+    const start = getMinutes(times[index][0]);
+    const end = getMinutes(times[index][1]);
 
-    passed: today &&
-      minute >= getMinutes(times[index][1])
-  }));
+    return {
+      current: isToday && minute >= start && minute < end,
+      passed: isToday && minute >= end
+    };
+  });
 
   const key = JSON.stringify([
-    day,
-    filter,
+    selectedDate,
     lessons,
+    filter,
     states
   ]);
 
   if (key === lastLessonsKey) return;
 
   lastLessonsKey = key;
-  list.innerHTML = "";
-  empty.classList.remove("visible");
 
-  if (day >= 5 || !lessons.length) {
-    empty.textContent = "отдых;)";
-    empty.classList.add("visible");
+  const list = $("lessonList");
+
+  list.replaceChildren();
+  setText("emptyMessage", "");
+
+  if (!lessons.length || day >= 5) {
+    setText("emptyMessage", "отдых;)");
+    animateElement($("emptyMessage"), direction);
     return;
   }
+
+  let visibleIndex = 0;
 
   lessons.forEach((lesson, index) => {
     const state = states[index];
 
-    if (filter === "next" && today && state.passed) {
-      return;
-    }
+    if (filter === "next" && state.passed) return;
 
     const item = document.createElement("div");
+
     item.className = "lesson-item";
 
-    if (state.current) item.classList.add("current");
-    if (state.passed) item.classList.add("passed");
+    if (state.current) {
+      item.classList.add("current");
+    }
+
+    if (state.passed) {
+      item.classList.add("passed");
+    }
 
     const number = document.createElement("div");
     number.className = "lesson-number";
@@ -617,119 +624,135 @@ function renderLessons(day, minute) {
     const details = document.createElement("div");
     details.className = "lesson-details";
 
-    const title = document.createElement("h3");
-    title.textContent = lesson[0];
+    const subject = document.createElement("h3");
+    subject.textContent = lesson[0];
 
     const room = document.createElement("p");
-    room.textContent = lesson[1] === "—"
-      ? "Кабинет не указан"
-      : `Кабинет ${lesson[1]}`;
+    room.textContent = roomLabel(lesson[1]);
 
-    details.append(title, room);
+    details.append(subject, room);
 
     const hours = document.createElement("div");
     hours.className = "lesson-hours";
+
     hours.textContent =
       `${times[index][0]} — ${times[index][1]}`;
 
     item.append(number, details, hours);
     list.appendChild(item);
 
-    item.animate(
-      [
-        { opacity: 0, transform: "translateY(9px)" },
-        { opacity: 1, transform: "translateY(0)" }
-      ],
-      {
-        duration: 260,
-        delay: index * 25,
-        easing: "ease-out"
-      }
-    );
+    animateElement(item, direction, visibleIndex * 30);
+
+    visibleIndex++;
   });
 
   if (!list.children.length) {
-    empty.textContent = "На сегодня всё 😎";
-    empty.classList.add("visible");
+    setText("emptyMessage", "На сегодня всё");
   }
 }
 
-function render() {
-  const minute = currentMinutes();
+function render(direction = 0) {
+  const currentDay = getDayNumber();
 
-  $("dayName").textContent = days[selectedDay];
-  $("dayDate").textContent = getDateLabel(selectedDay);
+  if (currentDay !== today) {
+    if (selectedDate === today) {
+      selectedDate = currentDay;
+    }
 
-  renderStatus(selectedDay, minute);
-  renderLessons(selectedDay, minute);
+    today = currentDay;
+  }
+
+  const day = getWeekday(selectedDate);
+  const minute = getCurrentMinutes();
+
+  setText("dayName", days[day]);
+  setText("dayDate", getDateLabel(selectedDate));
+
+  renderStatus(day, minute, direction);
+  renderLessons(day, minute, direction);
 }
 
 function changeDay(amount) {
-  selectedDay = (selectedDay + amount + 7) % 7;
+  selectedDate += amount;
 
-  lastHeroKey = "";
-  lastLessonsKey = "";
+  render(amount);
+
+  animateElement($("todayButton"), amount);
+}
+
+$("prevDay").onclick = () => changeDay(-1);
+
+$("nextDay").onclick = () => changeDay(1);
+
+$("todayButton").onclick = () => {
+  if (selectedDate === getDayNumber()) return;
+
+  selectedDate = getDayNumber();
 
   render();
 
-  $(".day-info").animate(
-    [
-      { opacity: 0.3, transform: "translateY(5px)" },
-      { opacity: 1, transform: "translateY(0)" }
-    ],
-    {
-      duration: 280,
-      easing: "ease-out"
-    }
-  );
-}
-
-$("prevDay").addEventListener("click", () => changeDay(-1));
-$("nextDay").addEventListener("click", () => changeDay(1));
+  animateElement($("todayButton"));
+};
 
 document.querySelectorAll(".filter-button").forEach(button => {
-  button.addEventListener("click", () => {
+  button.onclick = () => {
     if (filter === button.dataset.filter) return;
 
     filter = button.dataset.filter;
 
-    document.querySelectorAll(".filter-button").forEach(item => {
-      item.classList.toggle("active", item === button);
+    document.querySelectorAll(".filter-button").forEach(other => {
+      other.classList.toggle("active", other === button);
     });
 
-    lastLessonsKey = "";
-    renderLessons(selectedDay, currentMinutes());
-  });
+    renderLessons(
+      getWeekday(selectedDate),
+      getCurrentMinutes()
+    );
+  };
 });
 
-$("editButton").addEventListener("click", () => {
+function openPin() {
   $("pinInput").value = "";
-  $("pinError").textContent = "";
+  setText("pinError", "");
+
   $("pinModal").classList.add("open");
 
-  setTimeout(() => $("pinInput").focus(), 100);
-});
+  setTimeout(() => {
+    $("pinInput").focus();
+  }, 100);
+}
 
-$("closePin").addEventListener("click", () => {
+function closePin() {
   $("pinModal").classList.remove("open");
-});
+  $("pinInput").value = "";
+}
 
-$("confirmPin").addEventListener("click", () => {
+function closeEditor() {
+  if (isSaving) return;
+
+  $("editModal").classList.remove("open");
+}
+
+$("editButton").onclick = openPin;
+$("closePin").onclick = closePin;
+$("closeModal").onclick = closeEditor;
+
+$("confirmPin").onclick = () => {
   if ($("pinInput").value !== PIN) {
-    $("pinError").textContent = "Неверный PIN-код";
+    setText("pinError", "Неверный PIN-код");
     return;
   }
 
-  $("pinModal").classList.remove("open");
+  closePin();
 
-  const current = getToday();
-  const editingDay = current >= 5 ? 0 : current;
+  const day = getWeekday(selectedDate);
 
-  $("editDay").value = editingDay;
+  $("editDay").value = day < 5 ? day : 0;
 
   renderEditor();
+
   $("editModal").classList.add("open");
-});
+};
 
 $("pinInput").addEventListener("keydown", event => {
   if (event.key === "Enter") {
@@ -737,28 +760,39 @@ $("pinInput").addEventListener("keydown", event => {
   }
 });
 
-$("closeModal").addEventListener("click", () => {
-  $("editModal").classList.remove("open");
+$("pinModal").onclick = event => {
+  if (event.target === $("pinModal")) {
+    closePin();
+  }
+};
+
+$("editModal").onclick = event => {
+  if (event.target === $("editModal")) {
+    closeEditor();
+  }
+};
+
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    closePin();
+    closeEditor();
+  }
 });
 
-$("editDay").addEventListener("change", renderEditor);
+$("editDay").onchange = renderEditor;
 
 function renderEditor() {
   const container = $("editLessons");
   const day = Number($("editDay").value);
 
-  container.innerHTML = "";
+  container.replaceChildren();
 
-  if (day >= 5) {
-    const message = document.createElement("p");
-    message.textContent = "Выходной день";
-    message.style.color = "#a5b3cb";
-    container.appendChild(message);
-    return;
-  }
+  setText("saveError", "");
+
+  originalLessons = JSON.stringify(schedule[day]);
 
   for (let i = 0; i < 7; i++) {
-    const lesson = schedule[day][i] || ["", "—"];
+    const lesson = schedule[day][i] || ["", ""];
 
     const row = document.createElement("div");
     row.className = "edit-lesson";
@@ -767,22 +801,21 @@ function renderEditor() {
     number.textContent = i + 1;
 
     const subject = document.createElement("input");
+
     subject.type = "text";
     subject.maxLength = 70;
     subject.placeholder = "Предмет";
     subject.value = lesson[0];
-    subject.dataset.field = "subject";
-    subject.dataset.index = i;
 
     const room = document.createElement("input");
+
     room.type = "text";
     room.maxLength = 20;
-    room.placeholder = "Кабинет";
-    room.value = lesson[1];
-    room.dataset.field = "room";
-    room.dataset.index = i;
+    room.placeholder = "Каб.";
+    room.value = lesson[1] === "—" ? "" : lesson[1];
 
     row.append(number, subject, room);
+
     container.appendChild(row);
   }
 }
@@ -790,95 +823,101 @@ function renderEditor() {
 function collectEditor() {
   const result = [];
 
-  for (let i = 0; i < 7; i++) {
-    const subject = document.querySelector(
-      `.edit-lesson [data-field="subject"][data-index="${i}"]`
-    );
+  const rows = document.querySelectorAll(".edit-lesson");
 
-    const room = document.querySelector(
-      `.edit-lesson [data-field="room"][data-index="${i}"]`
-    );
+  rows.forEach(row => {
+    const inputs = row.querySelectorAll("input");
 
-    if (!subject || !room) continue;
+    const subject = inputs[0].value.trim();
+    const room = inputs[1].value.trim() || "—";
 
-    if (subject.value.trim()) {
-      result.push([
-        subject.value.trim(),
-        room.value.trim() || "—"
-      ]);
-    }
+    result.push([subject, room]);
+  });
+
+  while (result.length && !result[result.length - 1][0]) {
+    result.pop();
   }
 
   return result;
 }
 
-$("saveSchedule").addEventListener("click", async () => {
+$("saveSchedule").onclick = async () => {
   if (isSaving) return;
 
   const day = Number($("editDay").value);
+  const lessons = collectEditor();
 
-  if (day >= 5) return;
-
-  const result = collectEditor();
-
-  if (!result.length) {
-    alert("Добавь хотя бы один урок.");
+  if (!lessons.length) {
+    setText("saveError", "Добавь хотя бы один урок.");
     return;
   }
 
-  if (!firebaseReady || !scheduleRef) {
-    alert("Firebase ещё подключается. Попробуй снова.");
+  if (lessons.some(lesson => !lesson[0])) {
+    setText("saveError", "Заполни предметы по порядку.");
     return;
   }
 
-  const button = $("saveSchedule");
+  if (!navigator.onLine) {
+    setText("saveError", "Нет подключения к интернету.");
+    return;
+  }
 
   isSaving = true;
-  button.disabled = true;
-  button.textContent = "Сохраняем...";
 
-  const updatedSchedule = {
-    ...schedule,
-    [day]: result
-  };
+  $("saveSchedule").disabled = true;
+  $("editDay").disabled = true;
+  $("editLessons").inert = true;
 
-  const response = await saveFirebase(updatedSchedule);
+  setText("saveError", "");
+  setText("saveSchedule", "Сохраняем...");
 
-  isSaving = false;
-  button.disabled = false;
-  button.textContent = "Сохранить изменения";
+  try {
+    await saveFirebase(day, lessons);
 
-  if (response.success) {
     $("editModal").classList.remove("open");
-    render();
-  } else {
-    showFirebaseError(response.error);
+
+  } catch (error) {
+    setText(
+      "saveError",
+      error.code || error.message || "Ошибка сохранения"
+    );
+  } finally {
+    isSaving = false;
+
+    $("saveSchedule").disabled = false;
+    $("editDay").disabled = false;
+    $("editLessons").inert = false;
+
+    setText("saveSchedule", "Сохранить изменения");
   }
-});
+};
 
 const canvas = $("weatherCanvas");
 const ctx = canvas.getContext("2d");
 
 function resizeCanvas() {
+  if (!ctx) return;
+
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
 
   canvas.width = window.innerWidth * ratio;
   canvas.height = window.innerHeight * ratio;
 
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-
-  if (animationType !== "none") {
-    createParticles();
-  }
 }
 
 window.addEventListener("resize", resizeCanvas);
-resizeCanvas();
 
-function weatherInfo(code) {
-  if (code === 0) return ["☀️", "sunny"];
+function weatherInfo(code, isDay) {
+  if (code === 0) {
+    return [isDay ? "☀️" : "🌙", "sunny"];
+  }
 
-  if ([1, 2, 3, 45, 48].includes(code)) {
+  if ([1, 2].includes(code)) {
+    return [isDay ? "🌤️" : "☁️", "cloudy"];
+  }
+
+  if ([3, 45, 48].includes(code)) {
     return ["☁️", "cloudy"];
   }
 
@@ -886,114 +925,184 @@ function weatherInfo(code) {
     return ["❄️", "snowy"];
   }
 
-  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99].includes(code)) {
+  if (
+    [
+      51, 53, 55, 56, 57,
+      61, 63, 65, 66, 67,
+      80, 81, 82, 95, 96, 99
+    ].includes(code)
+  ) {
     return ["🌧️", "rainy"];
   }
 
-  return ["🌤️", "cloudy"];
+  return ["☁️", "cloudy"];
 }
 
 async function loadWeather() {
   try {
-    const response = await fetch(
-      "https://api.open-meteo.com/v1/forecast?latitude=42.3417&longitude=69.5901&current=temperature_2m,weather_code,is_day&timezone=Asia%2FAlmaty"
-    );
+    const url =
+      "https://api.open-meteo.com/v1/forecast" +
+      "?latitude=42.3417" +
+      "&longitude=69.5901" +
+      "&current=temperature_2m,weather_code,is_day" +
+      "&timezone=Asia%2FAlmaty";
+
+    const response = await fetch(url);
 
     if (!response.ok) {
-      throw new Error("Weather request failed");
+      throw new Error("Weather unavailable");
     }
 
     const data = await response.json();
     const current = data.current;
-    const info = weatherInfo(current.weather_code);
 
-    $("tempValue").textContent =
-      `${Math.round(current.temperature_2m)}°`;
+    const isDay = Boolean(current.is_day);
 
-    $("weatherEmoji").textContent = info[0];
+    const info = weatherInfo(
+      current.weather_code,
+      isDay
+    );
 
-    const background = $("weatherBackground");
+    setText(
+      "tempValue",
+      `${Math.round(current.temperature_2m)}°`
+    );
 
-    const theme = [
-      "weather-background",
-      info[1],
-      current.is_day ? "day" : "night"
-    ].join(" ");
+    setText("weatherEmoji", info[0]);
 
-    if (background.className !== theme) {
-      background.className = theme;
+    const theme =
+      `weather-background ${info[1]} ${isDay ? "day" : "night"}`;
+
+    if ($("weatherBackground").className !== theme) {
+      $("weatherBackground").className = theme;
     }
 
     startWeatherAnimation(info[1]);
 
-  } catch (error) {
-    console.error("Weather:", error);
+  } catch {
+    const hour = Math.floor(getCurrentMinutes() / 60);
+
+    $("weatherBackground").classList.toggle(
+      "night",
+      hour < 6 || hour >= 20
+    );
+
+    $("weatherBackground").classList.toggle(
+      "day",
+      hour >= 6 && hour < 20
+    );
   }
 }
 
 function createParticles() {
-  particles = [];
+  const rain = animationType === "rainy";
 
-  const count = animationType === "rainy" ? 120 : 85;
+  const count = window.innerWidth < 600
+    ? rain ? 75 : 50
+    : rain ? 140 : 95;
 
-  for (let i = 0; i < count; i++) {
-    particles.push({
-      x: Math.random() * window.innerWidth,
-      y: Math.random() * window.innerHeight,
-      speed: animationType === "rainy"
-        ? 7 + Math.random() * 8
-        : 0.7 + Math.random() * 2.2,
-      size: animationType === "rainy"
-        ? 9 + Math.random() * 12
-        : 1.5 + Math.random() * 2.5,
-      drift: Math.random() * 1.5 - 0.75
-    });
-  }
+  particles = Array.from({ length: count }, () => ({
+    x: Math.random() * window.innerWidth,
+    y: Math.random() * window.innerHeight,
+    speed: rain
+      ? 350 + Math.random() * 450
+      : 28 + Math.random() * 55,
+    size: rain
+      ? 10 + Math.random() * 14
+      : 1 + Math.random() * 2.5,
+    drift: Math.random() * 20 - 10,
+    phase: Math.random() * Math.PI * 2,
+    opacity: 0.25 + Math.random() * 0.5
+  }));
 }
 
-function drawWeather() {
-  ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+function drawWeather(timestamp) {
+  if (!ctx || animationType === "none") return;
 
-  if (animationType === "rainy") {
-    ctx.strokeStyle = "rgba(190,215,255,0.25)";
-    ctx.lineWidth = 1.2;
+  const delta = Math.min(
+    (timestamp - lastFrame) / 1000,
+    0.05
+  );
 
-    particles.forEach(p => {
+  lastFrame = timestamp;
+
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+
+  ctx.clearRect(0, 0, width, height);
+
+  const rain = animationType === "rainy";
+
+  particles.forEach(p => {
+    p.y += p.speed * delta;
+
+    if (rain) {
+      p.x -= 85 * delta;
+
+      ctx.strokeStyle =
+        `rgba(190,215,255,${p.opacity * 0.45})`;
+
+      ctx.lineWidth = 1.1;
+
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.x - 4, p.y + p.size);
+      ctx.lineTo(p.x - 3, p.y + p.size);
       ctx.stroke();
 
-      p.y += p.speed;
-      p.x += p.drift - 1;
+    } else {
+      p.x += (
+        Math.sin(timestamp / 1200 + p.phase) * 14 +
+        p.drift
+      ) * delta;
 
-      if (p.y > window.innerHeight) {
-        p.y = -20;
-        p.x = Math.random() * window.innerWidth;
-      }
-    });
-  }
+      ctx.fillStyle =
+        `rgba(240,247,255,${p.opacity})`;
 
-  if (animationType === "snowy") {
-    particles.forEach(p => {
       ctx.beginPath();
-      ctx.fillStyle = "rgba(240,247,255,0.65)";
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.fill();
+    }
 
-      p.y += p.speed;
-      p.x += Math.sin(p.y * 0.01) + p.drift;
+    if (p.y > height + 20) {
+      p.y = -25;
+      p.x = Math.random() * width;
+    }
 
-      if (p.y > window.innerHeight) {
-        p.y = -10;
-        p.x = Math.random() * window.innerWidth;
-      }
-    });
+    if (p.x < -20) p.x = width + 20;
+    if (p.x > width + 20) p.x = -20;
+  });
+
+  weatherAnimation = requestAnimationFrame(drawWeather);
+}
+
+function restartWeatherAnimation() {
+  if (!ctx) return;
+
+  if (weatherAnimation !== null) {
+    cancelAnimationFrame(weatherAnimation);
+    weatherAnimation = null;
   }
 
-  if (animationType !== "none") {
-    weatherAnimation = requestAnimationFrame(drawWeather);
+  ctx.clearRect(
+    0,
+    0,
+    window.innerWidth,
+    window.innerHeight
+  );
+
+  if (
+    animationType === "none" ||
+    reducedMotion.matches ||
+    document.hidden
+  ) {
+    return;
   }
+
+  createParticles();
+
+  lastFrame = performance.now();
+
+  weatherAnimation = requestAnimationFrame(drawWeather);
 }
 
 function startWeatherAnimation(type) {
@@ -1005,38 +1114,42 @@ function startWeatherAnimation(type) {
 
   animationType = nextType;
 
-  if (weatherAnimation) {
-    cancelAnimationFrame(weatherAnimation);
-    weatherAnimation = null;
-  }
-
-  ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-
-  if (animationType !== "none") {
-    createParticles();
-    drawWeather();
-  }
+  restartWeatherAnimation();
 }
 
 function updateClock() {
-  const today = getToday();
+  const minute = Math.floor(getLocalTime() / 60000);
 
-  if (today !== lastToday) {
-    if (selectedDay === lastToday) {
-      selectedDay = today;
-    }
+  if (minute === lastMinute) return;
 
-    lastToday = today;
-    lastHeroKey = "";
-    lastLessonsKey = "";
-  }
+  lastMinute = minute;
 
   render();
+}
+
+document.addEventListener("visibilitychange", () => {
+  updateClock();
+  restartWeatherAnimation();
+});
+
+if (reducedMotion.addEventListener) {
+  reducedMotion.addEventListener(
+    "change",
+    restartWeatherAnimation
+  );
 }
 
 function init() {
   loadLocal();
-  render();
+  resizeCanvas();
+
+  const hour = Math.floor(getCurrentMinutes() / 60);
+
+  $("weatherBackground").classList.add(
+    hour >= 6 && hour < 20 ? "day" : "night"
+  );
+
+  updateClock();
   connectFirebase();
   loadWeather();
 
