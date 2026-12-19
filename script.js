@@ -91,6 +91,7 @@ let firebaseReady = false;
 let weatherAnimation = null;
 let particles = [];
 let animationType = "none";
+let isSaving = false;
 
 function getTime() {
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -101,70 +102,79 @@ function getTime() {
     hourCycle: "h23"
   }).formatToParts(new Date());
 
-  return Object.fromEntries(parts.map(p => [p.type, p.value]));
+  return Object.fromEntries(parts.map(part => [part.type, part.value]));
 }
 
 function getToday() {
-  const day = Number(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: TIMEZONE,
-      weekday: "short"
-    }).format(new Date()).replace(/./, match => match)
-      .match(/./)?.[0]
-  );
-
   const weekday = new Intl.DateTimeFormat("en-US", {
     timeZone: TIMEZONE,
     weekday: "long"
   }).format(new Date());
 
-  return ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].indexOf(weekday);
+  return [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday"
+  ].indexOf(weekday);
 }
 
 function getMinutes(value) {
-  const [h, m] = value.split(":").map(Number);
-  return h * 60 + m;
+  const [hours, minutes] = value.split(":").map(Number);
+  return hours * 60 + minutes;
 }
 
 function currentMinutes() {
-  const t = getTime();
-  return Number(t.hour) * 60 + Number(t.minute);
+  const time = getTime();
+  return Number(time.hour) * 60 + Number(time.minute);
 }
 
 function formatRemaining(value) {
   if (value <= 0) return "0 мин";
+
   if (value >= 60) {
     return `${Math.floor(value / 60)} ч ${value % 60} мин`;
   }
+
   return `${value} мин`;
 }
 
-function getSubjectIcon(subject) {
-  const s = subject.toLowerCase();
+function getDateLabel(day) {
+  const now = new Date();
 
-  if (s.includes("алгебра") || s.includes("геометр")) return "📐";
-  if (s.includes("биолог")) return "🧬";
-  if (s.includes("хими")) return "⚗️";
-  if (s.includes("географ")) return "🌍";
-  if (s.includes("тарих")) return "📜";
-  if (s.includes("тілі") || s.includes("язык")) return "📖";
-  if (s.includes("әдебиет")) return "📚";
-  if (s.includes("д/ш")) return "⚽";
-  if (s.includes("информ")) return "💻";
-  if (s.includes("зт")) return "📝";
+  const dateString = new Intl.DateTimeFormat("en-CA", {
+    timeZone: TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(now);
 
-  return "📚";
+  const [year, month, date] = dateString.split("-").map(Number);
+  const localDate = new Date(Date.UTC(year, month - 1, date + day - getToday()));
+
+  return localDate.toLocaleDateString("ru-RU", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "long"
+  });
 }
 
 function normalizeSchedule(data) {
   const result = {};
 
   for (let day = 0; day < 7; day++) {
-    result[day] = Array.isArray(data?.[day])
-      ? data[day].slice(0, 7).map(lesson => [
-          String(lesson[0] || ""),
-          String(lesson[1] || "—")
-        ]).filter(lesson => lesson[0].trim())
+    const lessons = data?.[day];
+
+    result[day] = Array.isArray(lessons)
+      ? lessons.slice(0, 7)
+          .filter(lesson => Array.isArray(lesson) && String(lesson[0] || "").trim())
+          .map(lesson => [
+            String(lesson[0]).trim(),
+            String(lesson[1] || "—").trim()
+          ])
       : JSON.parse(JSON.stringify(defaultSchedule[day]));
   }
 
@@ -178,16 +188,13 @@ function saveLocal() {
 function loadLocal() {
   try {
     const saved = localStorage.getItem("classSchedule");
-    if (saved) schedule = normalizeSchedule(JSON.parse(saved));
+
+    if (saved) {
+      schedule = normalizeSchedule(JSON.parse(saved));
+    }
   } catch {
     schedule = JSON.parse(JSON.stringify(defaultSchedule));
   }
-}
-
-function setConnection(type, message) {
-  const el = $("connectionStatus");
-  el.className = `connection-status ${type}`;
-  el.textContent = `● ${message}`;
 }
 
 function connectFirebase() {
@@ -208,17 +215,15 @@ function connectFirebase() {
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
           });
         }
-
-        setConnection("online", "Синхронизировано");
       },
       error => {
         console.error(error);
-        setConnection("offline", "Нет связи");
+        firebaseReady = false;
       }
     );
   } catch (error) {
     console.error(error);
-    setConnection("offline", "Локальный режим");
+    firebaseReady = false;
   }
 }
 
@@ -226,7 +231,6 @@ async function saveFirebase() {
   saveLocal();
 
   if (!firebaseReady || !db) {
-    setConnection("offline", "Сохранено локально");
     return false;
   }
 
@@ -236,92 +240,84 @@ async function saveFirebase() {
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
     });
 
-    setConnection("online", "Синхронизировано");
     return true;
   } catch (error) {
     console.error(error);
-    setConnection("offline", "Ошибка сохранения");
     return false;
   }
 }
 
-function changeDay(amount) {
-  selectedDay = (selectedDay + amount + 7) % 7;
-  render();
+function getSubjectIcon(subject) {
+  const value = subject.toLowerCase();
+
+  if (value.includes("алгебра") || value.includes("геометр")) return "📐";
+  if (value.includes("биолог")) return "🧬";
+  if (value.includes("хими")) return "⚗️";
+  if (value.includes("географ")) return "🌍";
+  if (value.includes("тарих")) return "📜";
+  if (value.includes("тілі") || value.includes("язык")) return "📖";
+  if (value.includes("әдебиет")) return "📚";
+  if (value.includes("д/ш")) return "⚽";
+  if (value.includes("информ")) return "💻";
+
+  return "📚";
 }
 
-$("prevDay").addEventListener("click", () => changeDay(-1));
-$("nextDay").addEventListener("click", () => changeDay(1));
-
-document.querySelectorAll(".filter-button").forEach(button => {
-  button.addEventListener("click", () => {
-    filter = button.dataset.filter;
-
-    document.querySelectorAll(".filter-button").forEach(item => {
-      item.classList.toggle("active", item === button);
-    });
-
-    render();
-  });
-});
-
-function getDateLabel(offset) {
-  const now = new Date();
-  const current = getToday();
-  const date = new Date(now.getTime() + (offset - current) * 86400000);
-
-  return date.toLocaleDateString("ru-RU", {
-    timeZone: TIMEZONE,
-    day: "numeric",
-    month: "long"
-  });
+function animateHero() {
+  const content = $("heroContent");
+  content.style.animation = "none";
+  void content.offsetWidth;
+  content.style.animation = "contentIn 0.4s ease both";
 }
 
 function showRest() {
+  $("heroCard").classList.add("resting");
   $("currentSubject").textContent = "отдых;)";
-  $("currentRoom").textContent = "Можно расслабиться 😎";
-  $("subjectIcon").textContent = "🌙";
-  $("lessonStart").textContent = "—";
-  $("lessonEnd").textContent = "—";
-  $("timeLeft").textContent = "На сегодня всё";
-  $("progressFill").style.width = "0%";
-  $("progressPercent").textContent = "0%";
-  $("liveIndicator").classList.remove("visible");
-  $("breakMessage").classList.remove("visible");
-  $("nextSubject").textContent = "Свободное время";
-  $("nextDetails").textContent = "Уроков больше нет";
+  $("currentRoom").textContent = "";
+  $("lessonStart").textContent = "";
+  $("lessonEnd").textContent = "";
+  $("timeLeft").textContent = "";
+  $("heroLabel").textContent = "";
+  $("restMessage").textContent = "отдых;)";
+
+  $("nextCard").style.display = "none";
 }
 
-function showPreview(day) {
-  const lessons = schedule[day];
+function showLesson(lesson, index, label, minute, live = false) {
+  $("heroCard").classList.remove("resting");
+  $("nextCard").style.display = "block";
 
-  $("currentSubject").textContent = "Расписание";
-  $("currentRoom").textContent = "Выбранный день";
-  $("subjectIcon").textContent = "📚";
-  $("lessonStart").textContent = "—";
-  $("lessonEnd").textContent = "—";
-  $("timeLeft").textContent = "Просмотр";
-  $("progressFill").style.width = "0%";
-  $("progressPercent").textContent = "0%";
-  $("liveIndicator").classList.remove("visible");
-  $("breakMessage").classList.remove("visible");
+  $("heroLabel").textContent = label;
+  $("currentSubject").textContent = lesson[0];
 
-  $("nextSubject").textContent = lessons[0]?.[0] || "Отдых";
-  $("nextDetails").textContent = lessons.length
-    ? `08:00 — 08:45 · каб. ${lessons[0][1]}`
-    : "Уроков нет";
+  $("currentRoom").textContent = lesson[1] === "—"
+    ? "Кабинет не указан"
+    : `Кабинет ${lesson[1]}`;
+
+  $("lessonStart").textContent = times[index][0];
+  $("lessonEnd").textContent = times[index][1];
+
+  if (live) {
+    const remaining = getMinutes(times[index][1]) - minute;
+    $("timeLeft").textContent = `Осталось ${formatRemaining(remaining)}`;
+  } else {
+    $("timeLeft").textContent = "До начала занятий";
+  }
+
+  animateHero();
 }
 
 function showNext(day, index) {
-  if (index < 0 || !schedule[day][index]) {
-    $("nextSubject").textContent = "На сегодня всё";
-    $("nextDetails").textContent = "Можно отдыхать 😎";
+  const lesson = schedule[day][index];
+
+  if (!lesson) {
+    $("nextCard").style.display = "none";
     return;
   }
 
-  const lesson = schedule[day][index];
-
+  $("nextCard").style.display = "block";
   $("nextSubject").textContent = lesson[0];
+
   $("nextDetails").textContent =
     `${times[index][0]} — ${times[index][1]} · каб. ${lesson[1]}`;
 }
@@ -336,7 +332,14 @@ function renderStatus(day, minute) {
   }
 
   if (!today) {
-    showPreview(day);
+    showLesson(lessons[0], 0, "ПЕРВЫЙ УРОК", minute);
+    showNext(day, 1);
+    return;
+  }
+
+  if (minute < getMinutes("08:00")) {
+    showLesson(lessons[0], 0, "СКОРО", minute);
+    showNext(day, 1);
     return;
   }
 
@@ -347,76 +350,47 @@ function renderStatus(day, minute) {
     const start = getMinutes(times[index][0]);
     const end = getMinutes(times[index][1]);
 
-    if (minute >= start && minute < end) current = index;
-    if (minute < start && next === -1) next = index;
+    if (minute >= start && minute < end) {
+      current = index;
+    }
+
+    if (minute < start && next === -1) {
+      next = index;
+    }
   });
 
-  $("liveIndicator").classList.remove("visible");
-  $("breakMessage").classList.remove("visible");
-
   if (current !== -1) {
-    const lesson = lessons[current];
-    const start = getMinutes(times[current][0]);
-    const end = getMinutes(times[current][1]);
-    const remaining = end - minute;
-    const progress = ((minute - start) / (end - start)) * 100;
-
-    $("currentSubject").textContent = lesson[0];
-    $("currentRoom").textContent = lesson[1] === "—"
-      ? "Кабинет не указан"
-      : `Кабинет ${lesson[1]}`;
-
-    $("subjectIcon").textContent = getSubjectIcon(lesson[0]);
-    $("lessonStart").textContent = times[current][0];
-    $("lessonEnd").textContent = times[current][1];
-    $("timeLeft").textContent = `Осталось ${formatRemaining(remaining)}`;
-    $("progressFill").style.width = `${progress}%`;
-    $("progressPercent").textContent = `${Math.floor(progress)}%`;
-
-    $("liveIndicator").classList.add("visible");
-    showNext(day, next);
-    return;
-  }
-
-  if (minute < getMinutes("08:00")) {
-    const lesson = lessons[0];
-
-    $("currentSubject").textContent = lesson[0];
-    $("currentRoom").textContent = lesson[1] === "—"
-      ? "Кабинет не указан"
-      : `Кабинет ${lesson[1]}`;
-
-    $("subjectIcon").textContent = getSubjectIcon(lesson[0]);
-    $("lessonStart").textContent = times[0][0];
-    $("lessonEnd").textContent = times[0][1];
-    $("timeLeft").textContent =
-      `До начала ${formatRemaining(getMinutes("08:00") - minute)}`;
-
-    $("progressFill").style.width = "0%";
-    $("progressPercent").textContent = "0%";
-
-    showNext(day, 0);
+    showLesson(lessons[current], current, "СЕЙЧАС", minute, true);
+    showNext(day, current + 1);
     return;
   }
 
   if (next !== -1) {
-    const lesson = lessons[next];
-    const remaining = getMinutes(times[next][0]) - minute;
+    const previous = next - 1;
 
-    $("currentSubject").textContent = "Перемена";
-    $("currentRoom").textContent = "Немного отдыха ☕";
-    $("subjectIcon").textContent = "☕";
-    $("lessonStart").textContent = times[next - 1]?.[1] || "—";
-    $("lessonEnd").textContent = times[next][0];
-    $("timeLeft").textContent = `До урока ${formatRemaining(remaining)}`;
-    $("progressFill").style.width = "0%";
-    $("progressPercent").textContent = "0%";
+    if (previous >= 0 && minute >= getMinutes(times[previous][1])) {
+      $("heroCard").classList.remove("resting");
+      $("nextCard").style.display = "block";
 
-    $("breakMessage").classList.add("visible");
-    $("breakTime").textContent =
-      `${lesson[0]} · ${times[next][0]} · каб. ${lesson[1]}`;
+      $("heroLabel").textContent = "ПЕРЕМЕНА";
+      $("currentSubject").textContent = "Перемена ☕";
+      $("currentRoom").textContent = "Немного отдыха";
+      $("lessonStart").textContent = times[previous][1];
+      $("lessonEnd").textContent = times[next][0];
 
-    showNext(day, next);
+      $("timeLeft").textContent =
+        `До урока ${formatRemaining(getMinutes(times[next][0]) - minute)}`;
+
+      showNext(day, next);
+      animateHero();
+    } else {
+      showLesson(lessons[next], next, "СКОРО", minute);
+      $("timeLeft").textContent =
+        `Начало через ${formatRemaining(getMinutes(times[next][0]) - minute)}`;
+
+      showNext(day, next + 1);
+    }
+
     return;
   }
 
@@ -433,7 +407,7 @@ function renderLessons(day, minute) {
   empty.classList.remove("visible");
 
   if (day >= 5 || !lessons.length) {
-    empty.textContent = day >= 5 ? "Выходные. Отдых ;)" : "Уроков нет 😎";
+    empty.textContent = "отдых;)";
     empty.classList.add("visible");
     return;
   }
@@ -441,6 +415,7 @@ function renderLessons(day, minute) {
   lessons.forEach((lesson, index) => {
     const start = getMinutes(times[index][0]);
     const end = getMinutes(times[index][1]);
+
     const current = today && minute >= start && minute < end;
     const passed = today && minute >= end;
 
@@ -451,6 +426,8 @@ function renderLessons(day, minute) {
 
     if (current) item.classList.add("current");
     if (passed) item.classList.add("passed");
+
+    item.style.animationDelay = `${index * 35}ms`;
 
     const number = document.createElement("div");
     number.className = "lesson-number";
@@ -485,24 +462,49 @@ function renderLessons(day, minute) {
 
 function render() {
   const minute = currentMinutes();
-  const today = getToday();
 
   $("dayName").textContent = days[selectedDay];
-  $("dayDate").textContent =
-    `${selectedDay === today ? "Сегодня · " : ""}${getDateLabel(selectedDay)}`;
-
-  $("currentTime").textContent = selectedDay === today
-    ? `${getTime().hour}:${getTime().minute}`
-    : "Просмотр";
+  $("dayDate").textContent = getDateLabel(selectedDay);
 
   renderStatus(selectedDay, minute);
   renderLessons(selectedDay, minute);
 }
 
+function changeDay(amount) {
+  selectedDay = (selectedDay + amount + 7) % 7;
+
+  render();
+
+  const nav = $("dayName");
+  nav.animate(
+    [
+      { opacity: 0.3, transform: "translateY(5px)" },
+      { opacity: 1, transform: "translateY(0)" }
+    ],
+    { duration: 280, easing: "ease-out" }
+  );
+}
+
+$("prevDay").addEventListener("click", () => changeDay(-1));
+$("nextDay").addEventListener("click", () => changeDay(1));
+
+document.querySelectorAll(".filter-button").forEach(button => {
+  button.addEventListener("click", () => {
+    filter = button.dataset.filter;
+
+    document.querySelectorAll(".filter-button").forEach(item => {
+      item.classList.toggle("active", item === button);
+    });
+
+    renderLessons(selectedDay, currentMinutes());
+  });
+});
+
 $("editButton").addEventListener("click", () => {
   $("pinInput").value = "";
   $("pinError").textContent = "";
   $("pinModal").classList.add("open");
+
   setTimeout(() => $("pinInput").focus(), 100);
 });
 
@@ -517,14 +519,18 @@ $("confirmPin").addEventListener("click", () => {
   }
 
   $("pinModal").classList.remove("open");
+
   editingDay = getToday();
   $("editDay").value = editingDay;
+
   renderEditor();
   $("editModal").classList.add("open");
 });
 
 $("pinInput").addEventListener("keydown", event => {
-  if (event.key === "Enter") $("confirmPin").click();
+  if (event.key === "Enter") {
+    $("confirmPin").click();
+  }
 });
 
 $("closeModal").addEventListener("click", () => {
@@ -543,7 +549,7 @@ function renderEditor() {
   if (editingDay >= 5) {
     const message = document.createElement("p");
     message.textContent = "Выходной день";
-    message.style.color = "#a7b4ce";
+    message.style.color = "#a5b3cb";
     container.appendChild(message);
     return;
   }
@@ -568,7 +574,7 @@ function renderEditor() {
     const room = document.createElement("input");
     room.type = "text";
     room.maxLength = 20;
-    room.placeholder = "Каб.";
+    room.placeholder = "Кабинет";
     room.value = lesson[1];
     room.dataset.field = "room";
     room.dataset.index = i;
@@ -604,9 +610,8 @@ function collectEditor() {
 }
 
 $("saveSchedule").addEventListener("click", async () => {
-  if (editingDay >= 5) return;
+  if (isSaving || editingDay >= 5) return;
 
-  const button = $("saveSchedule");
   const result = collectEditor();
 
   if (!result.length) {
@@ -614,25 +619,33 @@ $("saveSchedule").addEventListener("click", async () => {
     return;
   }
 
+  const button = $("saveSchedule");
+
+  isSaving = true;
   button.disabled = true;
   button.textContent = "Сохраняем...";
 
   schedule[editingDay] = result;
-  render();
 
   const saved = await saveFirebase();
 
+  isSaving = false;
   button.disabled = false;
   button.textContent = "Сохранить изменения";
 
-  if (saved) $("editModal").classList.remove("open");
+  if (saved) {
+    $("editModal").classList.remove("open");
+    render();
+  } else {
+    alert("Не удалось сохранить изменения в Firebase. Проверь подключение и правила Firestore.");
+  }
 });
 
 const canvas = $("weatherCanvas");
 const ctx = canvas.getContext("2d");
 
 function resizeCanvas() {
-  const ratio = window.devicePixelRatio || 1;
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
 
   canvas.width = window.innerWidth * ratio;
   canvas.height = window.innerHeight * ratio;
@@ -645,12 +658,17 @@ resizeCanvas();
 
 function weatherInfo(code) {
   if (code === 0) return ["☀️", "Ясно", "sunny"];
-  if ([1, 2].includes(code)) return ["🌤️", "Переменная облачность", "cloudy"];
+  if ([1, 2].includes(code)) return ["🌤️", "Облачно", "cloudy"];
   if (code === 3 || [45, 48].includes(code)) return ["☁️", "Облачно", "cloudy"];
-  if ([71, 73, 75, 77, 85, 86].includes(code)) return ["❄️", "Снег", "snowy"];
+
+  if ([71, 73, 75, 77, 85, 86].includes(code)) {
+    return ["❄️", "Снег", "snowy"];
+  }
+
   if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99].includes(code)) {
     return ["🌧️", "Дождь", "rainy"];
   }
+
   return ["🌤️", "Погода", "cloudy"];
 }
 
@@ -668,34 +686,33 @@ async function loadWeather() {
 
     $("tempValue").textContent = `${Math.round(current.temperature_2m)}°`;
     $("weatherEmoji").textContent = info[0];
-    $("weatherText").textContent = info[1];
 
-    const background = $("weatherBackground");
-    background.className = `weather-background ${info[2]} ${current.is_day ? "day" : "night"}`;
+    $("weatherBackground").className =
+      `weather-background ${info[2]} ${current.is_day ? "day" : "night"}`;
 
     startWeatherAnimation(info[2]);
   } catch (error) {
     console.error(error);
     $("tempValue").textContent = "--°";
-    $("weatherText").textContent = "Шымкент";
+    $("weatherEmoji").textContent = "☁️";
   }
 }
 
 function createParticles() {
   particles = [];
 
-  const count = animationType === "rainy" ? 150 : 100;
+  const count = animationType === "rainy" ? 120 : 85;
 
   for (let i = 0; i < count; i++) {
     particles.push({
       x: Math.random() * window.innerWidth,
       y: Math.random() * window.innerHeight,
       speed: animationType === "rainy"
-        ? 8 + Math.random() * 8
-        : 0.8 + Math.random() * 2.5,
+        ? 7 + Math.random() * 8
+        : 0.7 + Math.random() * 2.2,
       size: animationType === "rainy"
-        ? 10 + Math.random() * 13
-        : 1.5 + Math.random() * 3,
+        ? 9 + Math.random() * 12
+        : 1.5 + Math.random() * 2.5,
       drift: Math.random() * 1.5 - 0.75
     });
   }
@@ -705,7 +722,7 @@ function drawWeather() {
   ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
 
   if (animationType === "rainy") {
-    ctx.strokeStyle = "rgba(190,215,255,0.24)";
+    ctx.strokeStyle = "rgba(190,215,255,0.25)";
     ctx.lineWidth = 1.2;
 
     particles.forEach(p => {
