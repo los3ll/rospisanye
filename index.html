@@ -4,27 +4,40 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#080f20">
+
   <title>Расписание</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 
 <body>
 
-  <div class="weather-background" id="weatherBackground">
-    <div class="cloud cloud-one"></div>
-    <div class="cloud cloud-two"></div>
-    <div class="cloud cloud-three"></div>
+  <div class="sky" id="sky" aria-hidden="true">
+
+    <div class="sun"></div>
+
+    <div class="stars"></div>
+
+    <div class="clouds">
+      <div class="cloud c1"></div>
+      <div class="cloud c2"></div>
+      <div class="cloud c3"></div>
+      <div class="cloud c4"></div>
+      <div class="cloud c5"></div>
+      <div class="cloud c6"></div>
+    </div>
+
+    <div class="fog"></div>
+    <div class="lightning"></div>
+
+    <canvas id="weatherCanvas"></canvas>
+
   </div>
-
-  <canvas id="weatherCanvas"></canvas>
-
-  <div class="ambient ambient-one"></div>
-  <div class="ambient ambient-two"></div>
 
   <main class="app">
 
@@ -37,10 +50,11 @@
 
       <div class="top-actions">
 
-        <div class="weather-pill">
+        <button class="weather-pill" id="weatherButton"
+          aria-label="Посмотреть погодные эффекты">
           <span id="weatherEmoji">☁️</span>
           <span id="tempValue">--°</span>
-        </div>
+        </button>
 
         <button class="edit-button" id="editButton">
           ✎ Изменить
@@ -55,8 +69,7 @@
       <button class="nav-arrow" id="prevDay"
         aria-label="Предыдущий день">‹</button>
 
-      <button class="day-info" id="todayButton"
-        title="Вернуться к сегодняшнему дню">
+      <button class="day-info" id="todayButton">
         <span id="dayName"></span>
         <span id="dayDate"></span>
       </button>
@@ -83,7 +96,7 @@
 
             <p class="hero-room" id="currentRoom"></p>
 
-            <div class="hero-time" id="heroTime">
+            <div class="hero-time">
               <span id="lessonStart"></span>
               <span class="time-dash">—</span>
               <span id="lessonEnd"></span>
@@ -112,28 +125,13 @@
 
       </div>
 
-      <section class="glass-card lessons-card">
+      <section class="glass-card lessons-card" id="lessonsCard">
 
         <div class="lessons-header">
-
           <h2>Уроки</h2>
-
-          <div class="filters">
-
-            <button class="filter-button active" data-filter="all">
-              Все
-            </button>
-
-            <button class="filter-button" data-filter="next">
-              Далее
-            </button>
-
-          </div>
-
         </div>
 
         <div class="lesson-list" id="lessonList"></div>
-        <div class="empty-message" id="emptyMessage"></div>
 
       </section>
 
@@ -156,8 +154,8 @@
       <input
         type="password"
         id="pinInput"
-        inputmode="numeric"
         maxlength="4"
+        inputmode="numeric"
         placeholder="••••"
       >
 
@@ -199,7 +197,7 @@
 
   </div>
 
-  <script src="script.js?v=12"></script>
+  <script src="script.js?v=15"></script>
 
 </body>
 </html>
