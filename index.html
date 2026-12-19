@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -11,25 +10,33 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 
 <body>
 
-  <div class="weather-background" id="weatherBackground"></div>
+  <div class="weather-background" id="weatherBackground">
+    <div class="cloud cloud-one"></div>
+    <div class="cloud cloud-two"></div>
+    <div class="cloud cloud-three"></div>
+  </div>
+
   <canvas id="weatherCanvas"></canvas>
+
   <div class="ambient ambient-one"></div>
   <div class="ambient ambient-two"></div>
 
   <main class="app">
 
     <header class="topbar">
+
       <div class="brand">
         <span class="brand-icon">🫪</span>
         <div class="brand-name">Расписание</div>
       </div>
 
       <div class="top-actions">
+
         <div class="weather-pill">
           <span id="weatherEmoji">☁️</span>
           <span id="tempValue">--°</span>
@@ -38,22 +45,25 @@
         <button class="edit-button" id="editButton">
           ✎ Изменить
         </button>
+
       </div>
+
     </header>
 
     <nav class="day-navigation">
-      <button class="nav-arrow" id="prevDay" aria-label="Предыдущий день">
-        ‹
+
+      <button class="nav-arrow" id="prevDay"
+        aria-label="Предыдущий день">‹</button>
+
+      <button class="day-info" id="todayButton"
+        title="Вернуться к сегодняшнему дню">
+        <span id="dayName"></span>
+        <span id="dayDate"></span>
       </button>
 
-      <div class="day-info">
-        <h1 id="dayName">Понедельник</h1>
-        <p id="dayDate"></p>
-      </div>
+      <button class="nav-arrow" id="nextDay"
+        aria-label="Следующий день">›</button>
 
-      <button class="nav-arrow" id="nextDay" aria-label="Следующий день">
-        ›
-      </button>
     </nav>
 
     <section class="main-grid">
@@ -63,51 +73,39 @@
         <section class="glass-card hero-card" id="heroCard">
 
           <div class="hero-top">
-            <span class="hero-symbol" id="heroSymbol">🫪</span>
+            <span class="hero-symbol">ето будет</span>
             <span class="hero-den">den</span>
           </div>
 
           <div class="hero-content" id="heroContent">
 
-            <div class="hero-label" id="heroLabel">
-              СЕЙЧАС
-            </div>
-
-            <h2 id="currentSubject">Загрузка...</h2>
+            <h2 id="currentSubject"></h2>
 
             <p class="hero-room" id="currentRoom"></p>
 
-            <div class="hero-time">
-              <span id="lessonStart">08:00</span>
+            <div class="hero-time" id="heroTime">
+              <span id="lessonStart"></span>
               <span class="time-dash">—</span>
-              <span id="lessonEnd">08:45</span>
+              <span id="lessonEnd"></span>
             </div>
 
             <div class="time-left" id="timeLeft"></div>
 
           </div>
 
-          <div class="rest-message" id="restMessage">
+          <div class="rest-message" id="restMessage" hidden>
             отдых;)
           </div>
 
         </section>
 
-        <section class="glass-card next-card" id="nextCard">
+        <section class="glass-card next-card" id="nextCard" hidden>
 
-          <div class="next-heading">
-            ДАЛЬШЕ
-          </div>
+          <div class="next-heading">ДАЛЬШЕ</div>
 
           <div class="next-content">
-
-            <div>
-              <h3 id="nextSubject">Қ.тарих</h3>
-              <p id="nextDetails">08:00 — 08:45 · каб. 25</p>
-            </div>
-
-            <span class="next-arrow">⟶</span>
-
+            <h3 id="nextSubject"></h3>
+            <p id="nextDetails"></p>
           </div>
 
         </section>
@@ -117,9 +115,11 @@
       <section class="glass-card lessons-card">
 
         <div class="lessons-header">
+
           <h2>Уроки</h2>
 
           <div class="filters">
+
             <button class="filter-button active" data-filter="all">
               Все
             </button>
@@ -127,11 +127,12 @@
             <button class="filter-button" data-filter="next">
               Далее
             </button>
+
           </div>
+
         </div>
 
         <div class="lesson-list" id="lessonList"></div>
-
         <div class="empty-message" id="emptyMessage"></div>
 
       </section>
@@ -139,7 +140,6 @@
     </section>
 
     <footer class="footer">
-      <span>Shymkent · Kazakhstan</span>
       <span class="easter-egg">d e n</span>
     </footer>
 
@@ -149,13 +149,9 @@
 
     <div class="modal">
 
-      <button class="modal-close" id="closePin">
-        ×
-      </button>
+      <button class="modal-close" id="closePin">×</button>
 
       <h2>PIN-код</h2>
-
-      <p>Введи код для изменения расписания</p>
 
       <input
         type="password"
@@ -179,13 +175,9 @@
 
     <div class="modal edit-modal">
 
-      <button class="modal-close" id="closeModal">
-        ×
-      </button>
+      <button class="modal-close" id="closeModal">×</button>
 
       <h2>Изменить расписание</h2>
-
-      <p>Изменения будут видны всем</p>
 
       <select id="editDay">
         <option value="0">Понедельник</option>
@@ -193,13 +185,13 @@
         <option value="2">Среда</option>
         <option value="3">Четверг</option>
         <option value="4">Пятница</option>
-        <option value="5">Суббота</option>
-        <option value="6">Воскресенье</option>
       </select>
 
       <div class="edit-lessons" id="editLessons"></div>
 
-      <button class="primary-button save-button" id="saveSchedule">
+      <div class="error-message" id="saveError"></div>
+
+      <button class="primary-button" id="saveSchedule">
         Сохранить изменения
       </button>
 
@@ -207,10 +199,7 @@
 
   </div>
 
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-
-  <script src="script.js"></script>
+  <script src="script.js?v=12"></script>
 
 </body>
 </html>
