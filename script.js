@@ -8,8 +8,8 @@
   // Облако: Firebase Firestore (через REST, без SDK).
   // Пока projectId и apiKey пустые, сайт работает в режиме «Локально».
   const CLOUD = {
-    projectId: '',
-    apiKey: '',
+    projectId: 'rosp-1',
+    apiKey: 'AIzaSyAG5m9YsaGB-BqVx21dULyY8OemUZvg4FA',
     collection: 'schedule',
     doc: 'main',
   };
