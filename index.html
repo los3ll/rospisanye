@@ -5,21 +5,24 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#006f88">
 <title>Расписание</title>
-<link rel="stylesheet" href="style.css">
-<script defer src="script.js"></script>
+<link rel="stylesheet" href="style.css?v=lake4">
+<script defer src="script.js?v=lake4"></script>
 </head>
 <body>
 <div class="sky" aria-hidden="true"><div class="clouds"></div><i></i><i></i><i></i><i></i><i></i><canvas></canvas></div>
 <main>
-<header><div class="logo">🫪</div><h1>Расписание</h1><time id="clock"></time><span id="temp" title="Шымкент"></span><button id="edit">Изменить</button></header>
+<noscript>Для расписания включи JavaScript.</noscript>
+<header><div class="logo">🫪</div><h1>Расписание</h1><span id="temp" title="Шымкент"></span><button type="button" id="edit">Изменить</button></header>
 <nav><button id="prev" aria-label="Предыдущий день">‹</button><button id="date" title="Вернуться к сегодняшнему дню"></button><button id="next" aria-label="Следующий день">›</button></nav>
+<div id="week" aria-label="Дни недели"></div>
 <div class="grid">
 <div class="left">
-<section id="hero"><div class="line">ето будет <span>den</span></div>
-<div id="status"><h2 id="subject"></h2><p id="room"></p><div class="timing"><strong id="range"></strong><span id="left"></span></div></div>
-<div id="later" hidden><small>Дальше</small><h3 id="after"></h3><p id="details"></p></div></section>
+<section id="hero"><div class="line">ето будет <time id="clock"></time><span>den</span></div>
+<div id="status" aria-live="polite"><h2 id="subject"></h2><p id="room"></p><div class="timing"><strong id="range"></strong><span id="left"></span></div></div>
+</section>
+<section id="later" hidden><small>Дальше</small><h3 id="after"></h3><p id="details"></p></section>
 </div>
-<section class="paper"><div class="line"><h2>Уроки</h2><div class="switch"><button aria-pressed="true" id="all">Все</button><button aria-pressed="false" id="future">Далее</button></div></div><div id="list"></div></section>
+<section class="paper"><div class="line"><h2>Уроки</h2><div class="switch"><button aria-pressed="true" id="all">Все</button><button aria-pressed="false" id="future">Далее</button></div></div><div id="list">Загрузка уроков…</div></section>
 </div>
 <footer>деко</footer>
 </main>
@@ -27,4 +30,4 @@
 <form id="login"><h2>PIN-код</h2><input id="pin" type="password" inputmode="numeric" maxlength="4" aria-label="PIN" placeholder="••••" required><button class="save">Продолжить</button></form>
 <form hidden id="editor"><h2>Уроки</h2><select id="weekday" aria-label="День недели"></select><div id="rows"></div><button id="save" class="save">Сохранить</button></form>
 <p id="error" role="alert"></p></dialog>
-</body></html>
+</body></htm
