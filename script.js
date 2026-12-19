@@ -1,16 +1,7 @@
-
-import { initializeApp } from
-  "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
-
-import {
-  getFirestore,
-  doc,
-  getDoc,
-  setDoc,
-  onSnapshot
-} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
-
+// ==========================================
 // FIREBASE
+// ==========================================
+
 const firebaseConfig = {
   apiKey: "AIzaSyAG5m9YsaGB-BqVx21dULyY8OemUZvg4FA",
   authDomain: "rosp-1.firebaseapp.com",
@@ -21,772 +12,1144 @@ const firebaseConfig = {
   measurementId: "G-KCDJJPJCFV"
 };
 
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
-const scheduleRef = doc(db, "schedule", "main");
+let db = null;
+let firebaseReady = false;
+let unsubscribeSchedule = null;
 
-const PIN = "7337";
+try {
+  if (typeof firebase !== "undefined") {
+    if (!firebase.apps.length) {
+      firebase.initializeApp(firebaseConfig);
+    }
+
+    db = firebase.firestore();
+    firebaseReady = true;
+  }
+} catch (error) {
+  console.error("Firebase error:", error);
+}
+
+// ==========================================
+// SETTINGS
+// ==========================================
+
 const TIMEZONE = "Asia/Almaty";
+const PIN_CODE = "7337";
 
-const DAYS = [
-  "Воскресенье",
+const dayNames = [
   "Понедельник",
   "Вторник",
   "Среда",
   "Четверг",
   "Пятница",
-  "Суббота"
+  "Суббота",
+  "Воскресенье"
 ];
 
-const TIMES = [
-  ["08:00","08:45"],
-  ["08:50","09:35"],
-  ["09:40","10:25"],
-  ["10:35","11:20"],
-  ["11:25","12:10"],
-  ["12:15","13:00"],
-  ["13:05","13:50"]
+const lessonTimes = [
+  ["08:00", "08:45"],
+  ["08:50", "09:35"],
+  ["09:40", "10:25"],
+  ["10:35", "11:20"],
+  ["11:25", "12:10"],
+  ["12:15", "13:00"],
+  ["13:05", "13:50"]
 ];
 
-const initialSchedule = {
+const defaultSchedule = {
+  0: [
+    ["Қ.тарих", "25"],
+    ["Биология", "1"],
+    ["Шетел тілі", "42/21"],
+    ["География", "15"],
+    ["Информ ЖИ", "2/42"],
+    ["Шетел тілі (т)", "21"],
+    ["Қазақ тілі (т)", "10"]
+  ],
+
   1: [
-    ["Қ.тарих","25"],
-    ["Биология","1"],
-    ["Шетел тілі","42/21"],
-    ["География","15"],
-    ["Информ ЖИ","2/42"],
-    ["Шетел тілі (т)","21"],
-    ["Қазақ тілі (т)","10"]
+    ["БӨД", "22"],
+    ["Алгебра АБ", "15"],
+    ["Орыс тілі мен әдебиеті", "13"],
+    ["Қазақ тілі", "10"],
+    ["Химия", "18"],
+    ["Қ.тарих", "8"],
+    ["Шетел тілі", "20"]
   ],
+
   2: [
-    ["БӨД","22"],
-    ["Алгебра АБ","15"],
-    ["Орыс тілі мен әдебиеті","13"],
-    ["Қазақ тілі","10"],
-    ["Химия","18"],
-    ["Қ.тарих","8"],
-    ["Шетел тілі","20"]
+    ["Биология", "4"],
+    ["Д/ш", "—"],
+    ["Қазақ тілі", "10"],
+    ["Алгебра АБ", "15"],
+    ["Шетел тілі", "—"],
+    ["Химия", "22"]
   ],
+
   3: [
-    ["Биология","4"],
-    ["Д/ш",""],
-    ["Қазақ тілі","10"],
-    ["Алгебра АБ","15"],
-    ["Шетел тілі",""],
-    ["Химия","22"]
+    ["Орыс тілі (т)", "13"],
+    ["Д.тарих", "8"],
+    ["Д/ш", "—"],
+    ["Алгебра АБ", "15"],
+    ["Қазақ әдебиеті", "10"],
+    ["География", "8"],
+    ["ЗТ", "10"]
   ],
+
   4: [
-    ["Орыс тілі (т)","13"],
-    ["Д.тарих","8"],
-    ["Д/ш",""],
-    ["Алгебра АБ","15"],
-    ["Қазақ әдебиеті","10"],
-    ["География","8"],
-    ["ЗТ","10"]
+    ["Д/ш", "—"],
+    ["Орыс тілі мен әдебиеті", "13"],
+    ["Геометрия", "15"],
+    ["Қазақ әдебиеті", "11"],
+    ["Д.тарих", "8"],
+    ["Шетел тілі", "21"]
   ],
-  5: [
-    ["Д/ш",""],
-    ["Орыс тілі мен әдебиеті","13"],
-    ["Геометрия","15"],
-    ["Қазақ әдебиеті","11"],
-    ["Д.тарих","8"],
-    ["Шетел тілі","21"]
-  ]
+
+  5: [],
+  6: []
 };
 
-let schedule = structuredClone(initialSchedule);
-let selectedDay = getLocalDate().day;
-let filterMode = "all";
-let currentWeather = "cloudy";
-let canvasAnimation = null;
-let unsubscribe = null;
+let schedule = JSON.parse(
+  JSON.stringify(defaultSchedule)
+);
 
-// TIME
-function getLocalDate() {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: TIMEZONE,
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    weekday: "short",
+let selectedDay = 0;
+let currentFilter = "all";
+let editingDay = 0;
+let currentLessonIndex = -1;
+let nextLessonIndex = -1;
+
+let weatherCode = null;
+let weatherTemperature = null;
+let weatherIsDay = true;
+
+// ==========================================
+// ELEMENTS
+// ==========================================
+
+const $ = id => document.getElementById(id);
+
+const elements = {
+  dayName: $("dayName"),
+  dayDate: $("dayDate"),
+  currentTime: $("currentTime"),
+  currentSubject: $("currentSubject"),
+  currentRoom: $("currentRoom"),
+  lessonStart: $("lessonStart"),
+  lessonEnd: $("lessonEnd"),
+  timeLeft: $("timeLeft"),
+  progressFill: $("progressFill"),
+  progressPercent: $("progressPercent"),
+  liveIndicator: $("liveIndicator"),
+  nextSubject: $("nextSubject"),
+  nextDetails: $("nextDetails"),
+  lessonList: $("lessonList"),
+  emptyMessage: $("emptyMessage"),
+  breakMessage: $("breakMessage"),
+  breakTime: $("breakTime"),
+  subjectIcon: $("subjectIcon"),
+  tempValue: $("tempValue"),
+  weatherEmoji: $("weatherEmoji"),
+  weatherText: $("weatherText"),
+  connectionStatus: $("connectionStatus")
+};
+
+// ==========================================
+// TIME FUNCTIONS
+// ==========================================
+
+function getNow() {
+  return new Date(
+    new Date().toLocaleString("en-US", {
+      timeZone: TIMEZONE
+    })
+  );
+}
+
+function getCurrentDay() {
+  const day = getNow().getDay();
+  return day === 0 ? 6 : day - 1;
+}
+
+function formatTime(date) {
+  return date.toLocaleTimeString("ru-RU", {
     hour: "2-digit",
     minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23"
-  }).formatToParts(new Date());
-
-  const value = {};
-  parts.forEach(p => value[p.type] = p.value);
-
-  const weekdays = {
-    Sun: 0, Mon: 1, Tue: 2, Wed: 3,
-    Thu: 4, Fri: 5, Sat: 6
-  };
-
-  return {
-    year: +value.year,
-    month: +value.month,
-    day: +value.day,
-    weekday: weekdays[value.weekday],
-    hour: +value.hour,
-    minute: +value.minute,
-    second: +value.second
-  };
+    hour12: false
+  });
 }
 
-function minutesNow(t) {
-  return t.hour * 60 + t.minute;
+function getMinutes(time) {
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours * 60 + minutes;
 }
 
-function timeToMinutes(str) {
-  const [h,m] = str.split(":").map(Number);
-  return h * 60 + m;
+function getCurrentMinutes() {
+  const now = getNow();
+  return now.getHours() * 60 + now.getMinutes();
 }
 
-function formatDate(t) {
-  const date = new Intl.DateTimeFormat("ru-RU", {
-    timeZone: TIMEZONE,
-    day: "numeric",
-    month: "long",
-    year: "numeric"
-  }).format(new Date());
+function formatRemaining(minutes) {
+  if (minutes <= 0) return "0 мин";
+
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+
+  if (hours > 0) {
+    return `${hours} ч ${mins} мин`;
+  }
+
+  return `${mins} мин`;
+}
+
+function getSelectedDate() {
+  const date = getNow();
+  const currentDay = getCurrentDay();
+
+  date.setDate(date.getDate() + selectedDay - currentDay);
 
   return date;
 }
 
-// FIREBASE SYNC
-async function initializeSchedule() {
-  try {
-    const snap = await getDoc(scheduleRef);
+function getSelectedDateLabel() {
+  const date = getSelectedDate();
 
-    if (snap.exists()) {
-      schedule = normalizeSchedule(snap.data().days);
-      saveLocal();
-    } else {
-      await setDoc(scheduleRef, {days: schedule});
-    }
-
-    unsubscribe = onSnapshot(scheduleRef, snap => {
-      if (snap.exists()) {
-        schedule = normalizeSchedule(snap.data().days);
-        saveLocal();
-        render();
-      }
-    }, error => {
-      console.error("Firebase listener:", error);
-      showConnection("Локальный режим");
-    });
-
-    showConnection("Синхронизация активна");
-
-  } catch (error) {
-    console.error("Firebase unavailable:", error);
-    loadLocal();
-    showConnection("Локальный режим");
-  }
-
-  render();
+  return date.toLocaleDateString("ru-RU", {
+    day: "numeric",
+    month: "long"
+  });
 }
+
+// ==========================================
+// SCHEDULE DATA
+// ==========================================
 
 function normalizeSchedule(data) {
   const result = {};
 
-  for (let day = 1; day <= 5; day++) {
-    const source = data?.[day] || initialSchedule[day];
+  for (let day = 0; day < 7; day++) {
+    const source = data?.[day];
+    const fallback = defaultSchedule[day];
 
-    result[day] = source.map(item => [
-      String(item[0] || ""),
-      String(item[1] || "")
-    ]);
+    result[day] = Array.isArray(source)
+      ? source.slice(0, 7).map((lesson, index) => {
+          if (!Array.isArray(lesson)) {
+            return fallback[index] || ["", "—"];
+          }
+
+          return [
+            String(lesson[0] || ""),
+            String(lesson[1] || "—")
+          ];
+        }).filter(lesson => lesson[0].trim())
+      : JSON.parse(JSON.stringify(fallback));
   }
 
   return result;
 }
 
+function setConnection(status, message) {
+  elements.connectionStatus.textContent = "● " + message;
+
+  elements.connectionStatus.className =
+    "connection-status " + status;
+}
+
 function saveLocal() {
-  localStorage.setItem("schoolSchedule", JSON.stringify(schedule));
+  try {
+    localStorage.setItem(
+      "classSchedule",
+      JSON.stringify(schedule)
+    );
+  } catch (error) {
+    console.error("Local storage error:", error);
+  }
 }
 
 function loadLocal() {
   try {
-    const data = JSON.parse(
-      localStorage.getItem("schoolSchedule")
+    const saved = localStorage.getItem("classSchedule");
+
+    if (saved) {
+      schedule = normalizeSchedule(JSON.parse(saved));
+    }
+  } catch (error) {
+    console.error("Local schedule error:", error);
+  }
+}
+
+// ==========================================
+// FIRESTORE SYNC
+// ==========================================
+
+function connectFirebase() {
+  if (!firebaseReady || !db) {
+    setConnection("offline", "Локальный режим");
+    return;
+  }
+
+  const documentRef = db
+    .collection("schedule")
+    .doc("main");
+
+  unsubscribeSchedule = documentRef.onSnapshot(
+    async snapshot => {
+      if (snapshot.exists) {
+        const data = snapshot.data();
+
+        if (data && data.days) {
+          schedule = normalizeSchedule(data.days);
+          saveLocal();
+          render();
+        }
+      } else {
+        // Создаём расписание, если база пока пустая.
+        try {
+          await documentRef.set({
+            days: defaultSchedule,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+
+          schedule = normalizeSchedule(defaultSchedule);
+          saveLocal();
+          render();
+        } catch (error) {
+          console.error("Initial Firestore write failed:", error);
+        }
+      }
+
+      setConnection("online", "Все синхронизировано");
+    },
+    error => {
+      console.error("Firestore listener error:", error);
+      setConnection("offline", "Нет связи с базой");
+    }
+  );
+}
+
+async function saveToFirebase() {
+  if (!firebaseReady || !db) {
+    saveLocal();
+    setConnection("offline", "Сохранено только здесь");
+
+    alert(
+      "Firebase недоступен. Изменения сохранены только на этом устройстве."
     );
 
-    if (data) schedule = normalizeSchedule(data);
-  } catch {
-    schedule = structuredClone(initialSchedule);
+    return false;
+  }
+
+  try {
+    await db.collection("schedule").doc("main").set({
+      days: schedule,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+
+    saveLocal();
+    setConnection("online", "Все синхронизировано");
+
+    return true;
+
+  } catch (error) {
+    console.error("Save error:", error);
+
+    saveLocal();
+    setConnection("offline", "Ошибка синхронизации");
+
+    alert(
+      "Не удалось отправить изменения в Firebase. Проверь Rules и интернет."
+    );
+
+    return false;
   }
 }
 
-function showConnection(message) {
-  document.title = "Расписание · " + message;
-}
-
-// SCHEDULE STATUS
-function getStatus(t, day) {
-  if (day === 0 || day === 6) {
-    return {type:"rest"};
-  }
-
-  const lessons = schedule[day] || [];
-  const now = minutesNow(t);
-
-  if (lessons.length === 0) {
-    return {type:"rest"};
-  }
-
-  let firstStart = Infinity;
-  let lastEnd = -Infinity;
-
-  for (let i = 0; i < lessons.length; i++) {
-    const start = timeToMinutes(TIMES[i][0]);
-    const end = timeToMinutes(TIMES[i][1]);
-
-    firstStart = Math.min(firstStart, start);
-    lastEnd = Math.max(lastEnd, end);
-
-    if (now >= start && now < end) {
-      return {
-        type: "lesson",
-        index: i,
-        remaining: end - now,
-        progress: ((now - start) / (end - start)) * 100
-      };
-    }
-  }
-
-  if (now < firstStart) {
-    return {type:"before",index:0,remaining:firstStart-now};
-  }
-
-  if (now >= lastEnd) {
-    return {type:"rest"};
-  }
-
-  for (let i = 0; i < lessons.length - 1; i++) {
-    const end = timeToMinutes(TIMES[i][1]);
-    const next = timeToMinutes(TIMES[i+1][0]);
-
-    if (now >= end && now < next) {
-      return {
-        type:"break",
-        index:i+1,
-        remaining:next-now
-      };
-    }
-  }
-
-  return {type:"rest"};
-}
-
-// RENDER
-function render() {
-  const t = getLocalDate();
-
-  document.getElementById("liveClock").textContent =
-    [t.hour,t.minute,t.second]
-      .map(n=>String(n).padStart(2,"0")).join(":");
-
-  document.getElementById("dayName").textContent =
-    DAYS[selectedDay];
-
-  document.getElementById("dateText").textContent =
-    selectedDay === t.weekday
-      ? formatDate(t)
-      : "Расписание на выбранный день";
-
-  const lessons = schedule[selectedDay] || [];
-  const isToday = selectedDay === t.weekday;
-  const status = isToday
-    ? getStatus(t, selectedDay)
-    : {type:"view"};
-
-  document.getElementById("currentDate").textContent =
-    DAYS[t.weekday] + " · " +
-    String(t.hour).padStart(2,"0") + ":" +
-    String(t.minute).padStart(2,"0");
-
-  updateHero(status, lessons, t);
-  renderList(lessons, status, isToday, t);
-  updateDayTheme(t);
-}
-
-function updateHero(status, lessons, t) {
-  const name = document.getElementById("lessonName");
-  const room = document.getElementById("lessonRoom");
-  const time = document.getElementById("lessonTime");
-  const badge = document.getElementById("statusBadge");
-  const remaining = document.getElementById("remainingTime");
-  const label = document.getElementById("timerLabel");
-  const progress = document.getElementById("progressFill");
-
-  progress.style.width = "0%";
-
-  if (status.type === "view") {
-    name.textContent = "Просмотр расписания";
-    room.textContent = "Выбран другой день";
-    time.textContent = "Расписание дня";
-    badge.textContent = "ПРОСМОТР";
-    remaining.textContent = "—";
-    label.textContent = "ДЕНЬ НЕДЕЛИ";
-    document.getElementById("lessonIcon").textContent = "📚";
-    updateNext(lessons, 0);
-    return;
-  }
-
-  if (status.type === "rest") {
-    name.textContent = "отдых;)";
-    room.textContent = "Уроков больше нет";
-    time.textContent = "Приятного отдыха!";
-    badge.textContent = "ОТДЫХ";
-    remaining.textContent = "Свободное время";
-    label.textContent = "ШКОЛЬНЫЙ ДЕНЬ ЗАВЕРШЁН";
-    document.getElementById("lessonIcon").textContent = "🌙";
-    updateNext([], 0);
-    return;
-  }
-
-  if (status.type === "before") {
-    const lesson = lessons[status.index];
-    name.textContent = lesson[0];
-    room.textContent = lesson[1]
-      ? "Кабинет " + lesson[1]
-      : "Кабинет не указан";
-    time.textContent = TIMES[status.index].join(" — ");
-    badge.textContent = "СКОРО";
-    remaining.textContent = status.remaining + " мин";
-    label.textContent = "ДО НАЧАЛА УРОКА";
-    document.getElementById("lessonIcon").textContent = "📚";
-    updateNext(lessons, status.index + 1);
-    return;
-  }
-
-  if (status.type === "break") {
-    const next = lessons[status.index];
-    name.textContent = "Перемена";
-    room.textContent = "Отдых перед следующим уроком";
-    time.textContent =
-      TIMES[status.index-1][1] + " — " +
-      TIMES[status.index][0];
-    badge.textContent = "ПЕРЕМЕНА";
-    remaining.textContent = status.remaining + " мин";
-    label.textContent = "ДО СЛЕДУЮЩЕГО УРОКА";
-    document.getElementById("lessonIcon").textContent = "☕";
-    updateNext(lessons, status.index);
-    return;
-  }
-
-  const index = status.index;
-  const lesson = lessons[index];
-
-  name.textContent = lesson[0];
-  room.textContent = lesson[1]
-    ? "Кабинет " + lesson[1]
-    : "Кабинет не указан";
-
-  time.textContent = TIMES[index].join(" — ");
-  badge.textContent = "ИДЁТ УРОК";
-  remaining.textContent = status.remaining + " мин";
-  label.textContent = "ОСТАЛОСЬ ДО КОНЦА";
-  progress.style.width = status.progress + "%";
-
-  document.getElementById("lessonIcon").textContent = "📖";
-
-  updateNext(lessons, index + 1);
-}
-
-function updateNext(lessons, index) {
-  const name = document.getElementById("nextLessonName");
-  const details = document.getElementById("nextLessonDetails");
-
-  if (!lessons[index]) {
-    name.textContent = "Нет следующих уроков";
-    details.textContent = "Хорошего отдыха!";
-    return;
-  }
-
-  name.textContent = lessons[index][0];
-  details.textContent =
-    TIMES[index].join(" — ") +
-    (lessons[index][1] ? " · каб. " + lessons[index][1] : "");
-}
-
-function renderList(lessons, status, isToday, t) {
-  const list = document.getElementById("lessonList");
-  list.innerHTML = "";
-
-  if (!lessons.length) {
-    list.innerHTML = '<div class="empty">Сегодня выходной 🌙</div>';
-    return;
-  }
-
-  const now = minutesNow(t);
-
-  lessons.forEach((lesson,index) => {
-    const start = timeToMinutes(TIMES[index][0]);
-    const end = timeToMinutes(TIMES[index][1]);
-
-    const isCurrent = isToday &&
-      status.type === "lesson" &&
-      status.index === index;
-
-    const isPast = isToday && now >= end;
-    const isNext = isToday && now < start;
-
-    if (filterMode === "next" && isToday && !isCurrent && !isNext) {
-      return;
-    }
-
-    const card = document.createElement("div");
-    card.className = "lesson-card" +
-      (isCurrent ? " current" : "") +
-      (isPast ? " past" : "");
-
-    const number = document.createElement("div");
-    number.className = "lesson-number";
-    number.textContent = index + 1;
-
-    const subject = document.createElement("div");
-    const title = document.createElement("div");
-    title.className = "lesson-subject";
-    title.textContent = lesson[0];
-
-    const classroom = document.createElement("div");
-    classroom.className = "lesson-room";
-    classroom.textContent = lesson[1]
-      ? "Кабинет " + lesson[1]
-      : "Кабинет не указан";
-
-    subject.append(title,classroom);
-
-    const lessonTime = document.createElement("div");
-    lessonTime.className = "lesson-card-time";
-    lessonTime.textContent =
-      TIMES[index][0] + " — " + TIMES[index][1];
-
-    card.append(number,subject,lessonTime);
-    list.appendChild(card);
-  });
-}
-
+// ==========================================
 // DAY NAVIGATION
+// ==========================================
+
 function changeDay(amount) {
   selectedDay = (selectedDay + amount + 7) % 7;
   render();
 }
 
-document.getElementById("prevDay").onclick =
-  () => changeDay(-1);
-
-document.getElementById("nextDay").onclick =
-  () => changeDay(1);
-
-document.querySelectorAll(".filter").forEach(button => {
-  button.onclick = () => {
-    filterMode = button.dataset.filter;
-
-    document.querySelectorAll(".filter").forEach(b =>
-      b.classList.remove("active")
-    );
-
-    button.classList.add("active");
-    render();
-  };
+$("prevDay").addEventListener("click", () => {
+  changeDay(-1);
 });
 
-// EDITOR
-const modal = document.getElementById("editModal");
+$("nextDay").addEventListener("click", () => {
+  changeDay(1);
+});
 
-document.getElementById("editButton").onclick = () => {
-  modal.classList.add("open");
-};
+// ==========================================
+// SUBJECT ICONS
+// ==========================================
 
-document.getElementById("closeModal").onclick = closeModal;
+function getSubjectIcon(subject) {
+  const name = subject.toLowerCase();
 
-modal.onclick = e => {
-  if (e.target === modal) closeModal();
-};
+  if (name.includes("алгебра") || name.includes("геометр")) return "📐";
+  if (name.includes("биолог")) return "🧬";
+  if (name.includes("хими")) return "⚗️";
+  if (name.includes("географ")) return "🌍";
+  if (name.includes("тарих") || name.includes("истор")) return "📜";
+  if (name.includes("тілі") || name.includes("язык")) return "📖";
+  if (name.includes("әдебиет")) return "📚";
+  if (name.includes("д/ш")) return "⚽";
+  if (name.includes("информ")) return "💻";
+  if (name.includes("зт")) return "📝";
 
-function closeModal() {
-  modal.classList.remove("open");
-  document.getElementById("pinInput").value = "";
-  document.getElementById("pinError").textContent = "";
+  return "📚";
 }
 
-document.getElementById("pinSubmit").onclick = () => {
-  const pin = document.getElementById("pinInput").value;
+// ==========================================
+// RENDER SCHEDULE LIST
+// ==========================================
 
-  if (pin !== PIN) {
-    document.getElementById("pinError").textContent =
-      "Неверный PIN-код";
-    return;
-  }
-
-  document.getElementById("pinScreen").hidden = true;
-  document.getElementById("editorScreen").hidden = false;
-  loadEditor();
-};
-
-document.getElementById("editDay").onchange = loadEditor;
-
-function loadEditor() {
-  const day = +document.getElementById("editDay").value;
+function renderLessonList(day, nowMinutes) {
   const lessons = schedule[day] || [];
-  const editor = document.getElementById("editorLessons");
+  const today = day === getCurrentDay();
+  const isWeekend = day >= 5;
 
-  editor.innerHTML = "";
+  elements.lessonList.innerHTML = "";
 
-  lessons.forEach(item => addEditorRow(item[0],item[1]));
-}
-
-function addEditorRow(subject="", room="") {
-  const editor = document.getElementById("editorLessons");
-
-  const row = document.createElement("div");
-  row.className = "editor-row";
-
-  const name = document.createElement("input");
-  name.placeholder = "Название урока";
-  name.value = subject;
-
-  const cabinet = document.createElement("input");
-  cabinet.placeholder = "Каб.";
-  cabinet.value = room;
-
-  const remove = document.createElement("button");
-  remove.className = "remove";
-  remove.textContent = "Удалить";
-
-  remove.onclick = () => row.remove();
-
-  row.append(name,cabinet,remove);
-  editor.appendChild(row);
-}
-
-document.getElementById("addLesson").onclick = () => {
-  const count = document.querySelectorAll(".editor-row").length;
-
-  if (count >= 7) {
-    alert("Максимум 7 уроков в день");
+  if (isWeekend || lessons.length === 0) {
+    elements.emptyMessage.classList.add("visible");
+    elements.emptyMessage.textContent =
+      isWeekend ? "Выходные. Отдых ;) " : "Уроков нет 😎";
     return;
   }
 
-  addEditorRow();
-};
+  elements.emptyMessage.classList.remove("visible");
 
-document.getElementById("saveSchedule").onclick = async () => {
-  const day = +document.getElementById("editDay").value;
-  const rows = document.querySelectorAll(".editor-row");
+  lessons.forEach((lesson, index) => {
+    const times = lessonTimes[index];
 
-  const updated = [];
+    if (!times) return;
 
-  rows.forEach(row => {
-    const inputs = row.querySelectorAll("input");
-    const name = inputs[0].value.trim();
-    const room = inputs[1].value.trim();
+    const start = getMinutes(times[0]);
+    const end = getMinutes(times[1]);
 
-    if (name) updated.push([name,room]);
+    const isCurrent = today &&
+      nowMinutes >= start &&
+      nowMinutes < end;
+
+    const isPassed = today && nowMinutes >= end;
+
+    const isNext = today &&
+      !isCurrent &&
+      !isPassed &&
+      nextLessonIndex === index;
+
+    if (currentFilter === "next" && today) {
+      if (isPassed) return;
+    }
+
+    const item = document.createElement("div");
+
+    item.className = "lesson-item";
+
+    if (isCurrent) item.classList.add("current");
+    if (isPassed) item.classList.add("passed");
+    if (isNext) item.classList.add("next-lesson");
+
+    const number = document.createElement("div");
+    number.className = "lesson-number";
+    number.textContent = index + 1;
+
+    const details = document.createElement("div");
+    details.className = "lesson-details";
+
+    const title = document.createElement("h3");
+    title.textContent = lesson[0];
+
+    const room = document.createElement("p");
+
+    room.textContent =
+      lesson[1] === "—"
+        ? "Кабинет не указан"
+        : `Кабинет ${lesson[1]}`;
+
+    details.append(title, room);
+
+    const hours = document.createElement("div");
+    hours.className = "lesson-hours";
+    hours.textContent = `${times[0]} — ${times[1]}`;
+
+    item.append(number, details, hours);
+
+    elements.lessonList.appendChild(item);
   });
 
-  if (updated.length > 7) {
-    alert("Максимум 7 уроков");
+  if (elements.lessonList.children.length === 0) {
+    elements.emptyMessage.classList.add("visible");
+    elements.emptyMessage.textContent = "На сегодня всё 😎";
+  }
+}
+
+// ==========================================
+// MAIN STATUS
+// ==========================================
+
+function renderCurrentLesson(day, nowMinutes) {
+  const lessons = schedule[day] || [];
+  const isToday = day === getCurrentDay();
+  const isWeekend = day >= 5;
+
+  elements.breakMessage.classList.remove("visible");
+  elements.liveIndicator.classList.remove("visible");
+
+  elements.progressFill.style.width = "0%";
+  elements.progressPercent.textContent = "0%";
+
+  if (isWeekend || lessons.length === 0) {
+    showRest();
     return;
   }
 
-  schedule[day] = updated;
+  if (!isToday) {
+    showPreview(day);
+    return;
+  }
+
+  currentLessonIndex = -1;
+  nextLessonIndex = -1;
+
+  for (let i = 0; i < lessons.length; i++) {
+    const start = getMinutes(lessonTimes[i][0]);
+    const end = getMinutes(lessonTimes[i][1]);
+
+    if (nowMinutes >= start && nowMinutes < end) {
+      currentLessonIndex = i;
+    }
+
+    if (nowMinutes < start && nextLessonIndex === -1) {
+      nextLessonIndex = i;
+    }
+  }
+
+  // Сейчас идёт урок
+
+  if (currentLessonIndex !== -1) {
+    const index = currentLessonIndex;
+    const lesson = lessons[index];
+    const times = lessonTimes[index];
+
+    const start = getMinutes(times[0]);
+    const end = getMinutes(times[1]);
+
+    const passed = nowMinutes - start;
+    const remaining = end - nowMinutes;
+    const percent = Math.min(100, (passed / (end - start)) * 100);
+
+    elements.currentSubject.textContent = lesson[0];
+
+    elements.currentRoom.textContent =
+      lesson[1] === "—"
+        ? "Кабинет не указан"
+        : `Кабинет ${lesson[1]}`;
+
+    elements.subjectIcon.textContent = getSubjectIcon(lesson[0]);
+
+    elements.lessonStart.textContent = times[0];
+    elements.lessonEnd.textContent = times[1];
+
+    elements.timeLeft.textContent =
+      `Осталось ${formatRemaining(remaining)}`;
+
+    elements.progressFill.style.width = percent + "%";
+    elements.progressPercent.textContent =
+      Math.floor(percent) + "%";
+
+    elements.liveIndicator.classList.add("visible");
+
+    showNextLesson(nextLessonIndex, day);
+
+    return;
+  }
+
+  // До первого урока
+
+  if (nowMinutes < getMinutes("08:00")) {
+    showUpcoming(day, 0);
+    return;
+  }
+
+  // Перемена
+
+  if (nextLessonIndex !== -1) {
+    showBreak(day, nextLessonIndex);
+    return;
+  }
+
+  // Все уроки закончились
+
+  showRest();
+}
+
+// ==========================================
+// STATUS SCREENS
+// ==========================================
+
+function showRest() {
+  elements.currentSubject.textContent = "отдых;)";
+  elements.currentRoom.textContent = "Можно расслабиться 😎";
+  elements.subjectIcon.textContent = "🌙";
+
+  elements.lessonStart.textContent = "—";
+  elements.lessonEnd.textContent = "—";
+
+  elements.timeLeft.textContent = "На сегодня всё";
+  elements.progressFill.style.width = "0%";
+
+  elements.nextSubject.textContent = "Свободное время";
+  elements.nextDetails.textContent = "Уроков больше нет";
+
+  elements.breakMessage.classList.remove("visible");
+}
+
+function showPreview(day) {
+  const lessons = schedule[day] || [];
+
+  elements.currentSubject.textContent = "Расписание";
+  elements.currentRoom.textContent = "Другой день";
+  elements.subjectIcon.textContent = "📚";
+
+  elements.lessonStart.textContent = "—";
+  elements.lessonEnd.textContent = "—";
+  elements.timeLeft.textContent = "Выбранный день";
+
+  elements.nextSubject.textContent =
+    lessons[0]?.[0] || "Отдых";
+
+  elements.nextDetails.textContent = lessons.length
+    ? `08:00 — 08:45 · каб. ${lessons[0][1]}`
+    : "Уроков нет";
+
+  elements.breakMessage.classList.remove("visible");
+}
+
+function showUpcoming(day, index) {
+  const lesson = schedule[day][index];
+  const times = lessonTimes[index];
+
+  elements.currentSubject.textContent = lesson[0];
+  elements.currentRoom.textContent =
+    lesson[1] === "—" ? "Кабинет не указан" : `Кабинет ${lesson[1]}`;
+
+  elements.subjectIcon.textContent = getSubjectIcon(lesson[0]);
+
+  elements.lessonStart.textContent = times[0];
+  elements.lessonEnd.textContent = times[1];
+
+  const remaining = getMinutes(times[0]) - getCurrentMinutes();
+
+  elements.timeLeft.textContent =
+    `До начала ${formatRemaining(remaining)}`;
+
+  elements.nextSubject.textContent = lesson[0];
+  elements.nextDetails.textContent =
+    `${times[0]} — ${times[1]} · каб. ${lesson[1]}`;
+
+  elements.progressFill.style.width = "0%";
+}
+
+function showBreak(day, nextIndex) {
+  const next = schedule[day][nextIndex];
+  const times = lessonTimes[nextIndex];
+
+  const previousIndex = nextIndex - 1;
+  const previousEnd = previousIndex >= 0
+    ? getMinutes(lessonTimes[previousIndex][1])
+    : getCurrentMinutes();
+
+  const breakEnd = getMinutes(times[0]);
+  const remaining = Math.max(0, breakEnd - getCurrentMinutes());
+
+  elements.currentSubject.textContent = "Перемена";
+  elements.currentRoom.textContent = "Немного отдыха ☕";
+  elements.subjectIcon.textContent = "☕";
+
+  elements.lessonStart.textContent =
+    formatTime(new Date(2000, 0, 1, 0, previousEnd));
+
+  elements.lessonEnd.textContent = times[0];
+
+  elements.timeLeft.textContent =
+    `До урока ${formatRemaining(remaining)}`;
+
+  elements.breakMessage.classList.add("visible");
+
+  elements.breakTime.textContent =
+    `${next[0]} · ${times[0]} · каб. ${next[1]}`;
+
+  elements.nextSubject.textContent = next[0];
+  elements.nextDetails.textContent =
+    `${times[0]} — ${times[1]} · каб. ${next[1]}`;
+}
+
+function showNextLesson(index, day) {
+  if (index === -1) {
+    elements.nextSubject.textContent = "На сегодня всё";
+    elements.nextDetails.textContent = "Можно отдыхать 😎";
+    return;
+  }
+
+  const lesson = schedule[day][index];
+  const times = lessonTimes[index];
+
+  elements.nextSubject.textContent = lesson[0];
+
+  elements.nextDetails.textContent =
+    `${times[0]} — ${times[1]} · каб. ${lesson[1]}`;
+}
+
+// ==========================================
+// MAIN RENDER
+// ==========================================
+
+function render() {
+  const day = selectedDay;
+  const now = getNow();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+  elements.dayName.textContent = dayNames[day];
+
+  elements.dayDate.textContent =
+    day === getCurrentDay()
+      ? `Сегодня · ${getSelectedDateLabel()}`
+      : getSelectedDateLabel();
+
+  elements.currentTime.textContent =
+    day === getCurrentDay()
+      ? formatTime(now)
+      : "Просмотр";
+
+  renderCurrentLesson(day, nowMinutes);
+  renderLessonList(day, nowMinutes);
+}
+
+// ==========================================
+// FILTERS
+// ==========================================
+
+document.querySelectorAll(".filter-button").forEach(button => {
+  button.addEventListener("click", () => {
+    currentFilter = button.dataset.filter;
+
+    document.querySelectorAll(".filter-button").forEach(btn => {
+      btn.classList.toggle("active", btn === button);
+    });
+
+    render();
+  });
+});
+
+// ==========================================
+// EDITING
+// ==========================================
+
+function openPinModal() {
+  $("pinInput").value = "";
+  $("pinError").textContent = "";
+
+  $("pinModal").classList.add("open");
+
+  setTimeout(() => $("pinInput").focus(), 100);
+}
+
+$("editButton").addEventListener("click", openPinModal);
+
+$("closePin").addEventListener("click", () => {
+  $("pinModal").classList.remove("open");
+});
+
+$("confirmPin").addEventListener("click", () => {
+  const pin = $("pinInput").value;
+
+  if (pin !== PIN_CODE) {
+    $("pinError").textContent = "Неверный PIN-код";
+    return;
+  }
+
+  $("pinModal").classList.remove("open");
+  openEditor();
+});
+
+$("pinInput").addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    $("confirmPin").click();
+  }
+});
+
+function openEditor() {
+  editingDay = getCurrentDay();
+
+  $("editDay").value = editingDay;
+
+  renderEditor();
+
+  $("editModal").classList.add("open");
+}
+
+$("closeModal").addEventListener("click", () => {
+  $("editModal").classList.remove("open");
+});
+
+$("editDay").addEventListener("change", event => {
+  editingDay = Number(event.target.value);
+  renderEditor();
+});
+
+function renderEditor() {
+  const container = $("editLessons");
+  const lessons = schedule[editingDay] || [];
+
+  container.innerHTML = "";
+
+  if (editingDay >= 5) {
+    const text = document.createElement("p");
+    text.textContent = "В этот день выходной.";
+    text.style.color = "#a1aec7";
+    text.style.marginBottom = "15px";
+    container.appendChild(text);
+    return;
+  }
+
+  for (let i = 0; i < 7; i++) {
+    const lesson = lessons[i] || ["", "—"];
+
+    const row = document.createElement("div");
+    row.className = "edit-lesson";
+
+    const number = document.createElement("span");
+    number.textContent = i + 1;
+
+    const subject = document.createElement("input");
+    subject.type = "text";
+    subject.placeholder = "Предмет";
+    subject.maxLength = 70;
+    subject.value = lesson[0];
+
+    subject.dataset.field = "subject";
+    subject.dataset.index = i;
+
+    const room = document.createElement("input");
+    room.type = "text";
+    room.placeholder = "Каб.";
+    room.maxLength = 20;
+    room.value = lesson[1];
+
+    room.dataset.field = "room";
+    room.dataset.index = i;
+
+    row.append(number, subject, room);
+    container.appendChild(row);
+  }
+}
+
+function collectEditorData() {
+  const result = [];
+
+  for (let i = 0; i < 7; i++) {
+    const subjectInput = document.querySelector(
+      `.edit-lesson input[data-field="subject"][data-index="${i}"]`
+    );
+
+    const roomInput = document.querySelector(
+      `.edit-lesson input[data-field="room"][data-index="${i}"]`
+    );
+
+    if (!subjectInput || !roomInput) continue;
+
+    const subject = subjectInput.value.trim();
+    const room = roomInput.value.trim() || "—";
+
+    if (subject) {
+      result.push([subject, room]);
+    }
+  }
+
+  return result;
+}
+
+$("saveSchedule").addEventListener("click", async () => {
+  if (editingDay >= 5) return;
+
+  const button = $("saveSchedule");
+
+  const newLessons = collectEditorData();
+
+  if (newLessons.length === 0) {
+    alert("Добавь хотя бы один урок.");
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "Сохраняем...";
+
+  schedule[editingDay] = newLessons;
+
   saveLocal();
   render();
 
-  const message = document.getElementById("saveMessage");
-  message.textContent = "Сохранение...";
+  const success = await saveToFirebase();
 
-  try {
-    await setDoc(scheduleRef,{days:schedule});
-    message.textContent = "✓ Сохранено для всех пользователей!";
-  } catch(error) {
-    console.error(error);
-    message.textContent =
-      "Сохранено локально. Firebase недоступен.";
+  button.disabled = false;
+  button.textContent = "Сохранить изменения";
+
+  if (success) {
+    $("editModal").classList.remove("open");
   }
-};
+});
 
+// ==========================================
 // WEATHER
+// ==========================================
+
+const weatherBackground = $("weatherBackground");
+
+function getWeatherInfo(code) {
+  if (code === 0) {
+    return { emoji: "☀️", text: "Ясно", type: "sunny" };
+  }
+
+  if ([1, 2].includes(code)) {
+    return { emoji: "🌤️", text: "Переменная облачность", type: "cloudy" };
+  }
+
+  if (code === 3) {
+    return { emoji: "☁️", text: "Облачно", type: "cloudy" };
+  }
+
+  if ([45, 48].includes(code)) {
+    return { emoji: "🌫️", text: "Туман", type: "cloudy" };
+  }
+
+  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99].includes(code)) {
+    return { emoji: "🌧️", text: "Дождь", type: "rainy" };
+  }
+
+  if ([71, 73, 75, 77, 85, 86].includes(code)) {
+    return { emoji: "❄️", text: "Снег", type: "snowy" };
+  }
+
+  return { emoji: "🌤️", text: "Погода", type: "cloudy" };
+}
+
 async function loadWeather() {
   try {
     const url =
       "https://api.open-meteo.com/v1/forecast" +
-      "?latitude=42.3154&longitude=69.5869" +
+      "?latitude=42.3417" +
+      "&longitude=69.5901" +
       "&current=temperature_2m,weather_code,is_day" +
       "&timezone=Asia%2FAlmaty";
 
     const response = await fetch(url);
-    if (!response.ok) throw new Error("Weather unavailable");
 
-    const data = await response.json();
-    const weather = data.current;
-
-    document.getElementById("temperature").textContent =
-      Math.round(weather.temperature_2m) + "°";
-
-    const code = weather.weather_code;
-    let type = "cloudy";
-    let icon = "☁️";
-    let description = "Облачно";
-
-    if (code === 0) {
-      type = "sunny";
-      icon = weather.is_day ? "☀️" : "🌙";
-      description = "Ясно";
-    } else if ([1,2].includes(code)) {
-      type = "cloudy";
-      icon = "🌤️";
-      description = "Переменная облачность";
-    } else if (code === 3 || [45,48].includes(code)) {
-      type = "cloudy";
-      icon = "☁️";
-      description = "Облачно";
-    } else if (
-      [51,53,55,56,57,61,63,65,66,67,80,81,82,95,96,99].includes(code)
-    ) {
-      type = "rainy";
-      icon = "🌧️";
-      description = "Дождь";
-    } else if ([71,73,75,77,85,86].includes(code)) {
-      type = "snowy";
-      icon = "❄️";
-      description = "Снег";
+    if (!response.ok) {
+      throw new Error("Weather request failed");
     }
 
-    document.getElementById("weatherIcon").textContent = icon;
-    document.getElementById("weatherDescription").textContent =
-      description + " · Шымкент";
+    const data = await response.json();
 
-    setWeather(type,weather.is_day);
+    weatherTemperature = Math.round(
+      data.current.temperature_2m
+    );
 
-  } catch(error) {
-    console.error("Weather:",error);
-    document.getElementById("weatherDescription").textContent =
-      "Погода недоступна";
+    weatherCode = data.current.weather_code;
+    weatherIsDay = Boolean(data.current.is_day);
+
+    updateWeatherUI();
+
+  } catch (error) {
+    console.error("Weather error:", error);
+
+    elements.tempValue.textContent = "--°";
+    elements.weatherText.textContent = "Шымкент";
   }
 }
 
-function updateDayTheme(t) {
-  const hour = t.hour;
-  const night = hour < 6 || hour >= 20;
+function updateWeatherUI() {
+  const info = getWeatherInfo(weatherCode);
 
-  document.body.classList.toggle("night",night);
+  elements.tempValue.textContent =
+    weatherTemperature + "°";
 
-  if (currentWeather === "sunny" && !night) {
-    document.body.classList.add("sunny");
+  elements.weatherEmoji.textContent = info.emoji;
+
+  elements.weatherText.textContent =
+    `Шымкент · ${weatherTemperature}°`;
+
+  weatherBackground.className = "weather-background";
+
+  weatherBackground.classList.add(info.type);
+
+  if (weatherIsDay) {
+    weatherBackground.classList.add("day");
+    document.body.classList.add("light-mode");
+    document.body.classList.remove("night-mode");
   } else {
-    document.body.classList.remove("sunny");
+    weatherBackground.classList.add("night");
+    document.body.classList.remove("light-mode");
+    document.body.classList.add("night-mode");
   }
+
+  startWeatherAnimation(info.type);
 }
 
-function setWeather(type,isDay=true) {
-  const old = currentWeather;
-  currentWeather = type;
+// ==========================================
+// RAIN AND SNOW CANVAS
+// ==========================================
 
-  document.body.classList.remove(
-    "sunny","rainy","snowy"
-  );
+const canvas = $("weatherCanvas");
+const ctx = canvas.getContext("2d");
 
-  if (type === "sunny" && isDay) {
-    document.body.classList.add("sunny");
-  } else if (type === "rainy") {
-    document.body.classList.add("rainy");
-  } else if (type === "snowy") {
-    document.body.classList.add("snowy");
-  }
+let particles = [];
+let animationType = "none";
+let animationFrame = null;
 
-  if (old !== type) startWeatherAnimation(type);
+function resizeCanvas() {
+  const ratio = window.devicePixelRatio || 1;
+
+  canvas.width = window.innerWidth * ratio;
+  canvas.height = window.innerHeight * ratio;
+
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
 
-// WEATHER ANIMATION
-function startWeatherAnimation(type) {
-  if (canvasAnimation) {
-    cancelAnimationFrame(canvasAnimation);
-    canvasAnimation = null;
-  }
+window.addEventListener("resize", resizeCanvas);
 
-  const canvas = document.getElementById("weatherCanvas");
-  const ctx = canvas.getContext("2d");
+resizeCanvas();
 
-  canvas.width = window.innerWidth * devicePixelRatio;
-  canvas.height = window.innerHeight * devicePixelRatio;
-  ctx.scale(devicePixelRatio,devicePixelRatio);
+function createParticles(type) {
+  particles = [];
 
-  const width = window.innerWidth;
-  const height = window.innerHeight;
+  const count = type === "rainy" ? 160 : 100;
 
-  if (!["rainy","snowy"].includes(type)) {
-    ctx.clearRect(0,0,width,height);
-    return;
-  }
-
-  const particles = Array.from(
-    {length: type === "rainy" ? 110 : 90},
-    () => ({
-      x: Math.random()*width,
-      y: Math.random()*height,
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
       speed: type === "rainy"
-        ? 9 + Math.random()*9
-        : 1 + Math.random()*2,
+        ? 8 + Math.random() * 8
+        : 0.8 + Math.random() * 2.5,
       size: type === "rainy"
-        ? 12 + Math.random()*13
-        : 2 + Math.random()*4,
-      drift: Math.random()*1.2-0.6
-    })
-  );
+        ? 10 + Math.random() * 13
+        : 1.5 + Math.random() * 3,
+      drift: Math.random() * 1.5 - 0.75
+    });
+  }
+}
 
-  function animate() {
-    ctx.clearRect(0,0,width,height);
+function drawWeather() {
+  ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+  if (animationType === "rainy") {
+    ctx.strokeStyle = "rgba(190,215,255,0.24)";
+    ctx.lineWidth = 1.2;
 
     particles.forEach(p => {
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x - 4, p.y + p.size);
+      ctx.stroke();
+
       p.y += p.speed;
-      p.x += p.drift;
+      p.x += p.drift - 1;
 
-      if (p.y > height) {
+      if (p.y > window.innerHeight) {
         p.y = -20;
-        p.x = Math.random()*width;
-      }
-
-      if (p.x > width) p.x = 0;
-      if (p.x < 0) p.x = width;
-
-      if (type === "rainy") {
-        ctx.strokeStyle = "rgba(185,215,255,0.38)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(p.x,p.y);
-        ctx.lineTo(p.x-3,p.y+p.size);
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = "rgba(255,255,255,0.75)";
-        ctx.beginPath();
-        ctx.arc(p.x,p.y,p.size/2,0,Math.PI*2);
-        ctx.fill();
+        p.x = Math.random() * window.innerWidth;
       }
     });
 
-    canvasAnimation = requestAnimationFrame(animate);
+  } else if (animationType === "snowy") {
+    particles.forEach(p => {
+      ctx.beginPath();
+      ctx.fillStyle = "rgba(240,247,255,0.65)";
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+
+      p.y += p.speed;
+      p.x += Math.sin(p.y * 0.01) + p.drift;
+
+      if (p.y > window.innerHeight) {
+        p.y = -10;
+        p.x = Math.random() * window.innerWidth;
+      }
+    });
   }
 
-  animate();
+  if (animationType !== "none") {
+    animationFrame = requestAnimationFrame(drawWeather);
+  }
 }
 
-window.addEventListener("resize",() => {
-  startWeatherAnimation(currentWeather);
-});
+function startWeatherAnimation(type) {
+  animationType = type === "rainy" || type === "snowy"
+    ? type
+    : "none";
 
+  if (animationFrame) {
+    cancelAnimationFrame(animationFrame);
+    animationFrame = null;
+  }
+
+  ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+  if (animationType !== "none") {
+    createParticles(animationType);
+    drawWeather();
+  }
+}
+
+// ==========================================
+// AUTOMATIC CLOCK
+// ==========================================
+
+function updateClock() {
+  const now = getNow();
+
+  if (selectedDay === getCurrentDay()) {
+    elements.currentTime.textContent = formatTime(now);
+  }
+
+  const previousDay = selectedDay;
+  const currentDay = getCurrentDay();
+
+  // При наступлении нового дня переключаемся на него,
+  // только если пользователь смотрел предыдущий текущий день.
+  if (previousDay === currentDay) {
+    render();
+  } else if (previousDay === (currentDay + 6) % 7) {
+    selectedDay = currentDay;
+    render();
+  }
+}
+
+// ==========================================
 // START
-loadLocal();
-render();
-initializeSchedule();
+// ==========================================
 
-loadWeather();
-startWeatherAnimation("cloudy");
+function init() {
+  selectedDay = getCurrentDay();
 
-setInterval(render,1000);
-setInterval(loadWeather,10*60*1000);
+  loadLocal();
+
+  render();
+
+  connectFirebase();
+
+  loadWeather();
+
+  setInterval(updateClock, 1000);
+
+  // Погоду обновляем каждые 15 минут.
+  setInterval(loadWeather, 15 * 60 * 1000);
+
+  console.log("Расписание запущено 💜");
+}
+
+init();
