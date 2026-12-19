@@ -347,6 +347,10 @@ button {
   font-weight: 600;
 }
 
+#timeLeft:empty {
+  display: none !important;
+}
+
 .rest-message {
   display: none;
   position: relative;
@@ -399,14 +403,8 @@ button {
   font-size: 13px;
 }
 
-.next-arrow {
-  color: var(--accent);
-  font-size: 29px;
-  transition: transform 0.25s;
-}
-
-.next-card:hover .next-arrow {
-  transform: translateX(5px);
+#nextCard .next-arrow {
+  display: none !important;
 }
 
 .lessons-card {
@@ -714,6 +712,7 @@ button {
     opacity: 0;
     transform: translateY(9px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -725,6 +724,7 @@ button {
     opacity: 0;
     transform: translateY(12px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -732,8 +732,13 @@ button {
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes modalIn {
@@ -741,6 +746,7 @@ button {
     opacity: 0;
     transform: translateY(15px) scale(0.97);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
