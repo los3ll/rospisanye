@@ -397,40 +397,36 @@ function getDayState(day, minute) {
     return { type: "rest" };
   }
 
-  if (selectedDate !== today) {
-    return {
-      type: "preview",
-      index: 0
-    };
-  }
-
-  if (minute < 480) {
-    return { type: "rest" };
+  if (selectedDate !== today || minute < getMinutes(times[0][0])) {
+    return { type: "preview", index: 0 };
   }
 
   for (let i = 0; i < lessons.length; i++) {
     const start = getMinutes(times[i][0]);
     const end = getMinutes(times[i][1]);
 
-    if (minute >= start && minute < end) {
-      return {
-        type: "lesson",
-        index: i,
-        remaining: end - minute
-      };
-    }
-
-    if (minute < start && i > 0) {
+    if (minute < start) {
       return {
         type: "break",
         index: i,
         remaining: start - minute
       };
     }
+
+    if (minute < end) {
+      return {
+        type: "lesson",
+        index: i,
+        remaining: end - minute
+      };
+    }
   }
 
-  return { type: "rest" };
+  return { type: "finished", index: 0 };
 }
+
+const lessonLabel = document.querySelector(".hero-symbol");
+const nextLabel = document.querySelector(".next-heading");
 
 function roomLabel(room) {
   if (!room || room === "—") return "";
@@ -447,6 +443,8 @@ function showNext(day, index) {
 
   $("nextCard").hidden = false;
 
+  nextLabel.textContent = `ДАЛЬШЕ · ${index + 1}-Й УРОК`;
+
   setText("nextSubject", lesson[0]);
 
   const room = lesson[1] && lesson[1] !== "—"
@@ -459,8 +457,7 @@ function showNext(day, index) {
   );
 }
 
-function renderStatus(day, minute, direction = 0) {
-  const state = getDayState(day, minute);
+function renderStatus(day, state, direction = 0) {
   const lessons = schedule[day] || [];
 
   const key = JSON.stringify([
@@ -481,6 +478,7 @@ function renderStatus(day, minute, direction = 0) {
   $("restMessage").hidden = !resting;
 
   if (resting) {
+    lessonLabel.textContent = "";
     $("nextCard").hidden = true;
 
     if (changed) {
@@ -491,40 +489,32 @@ function renderStatus(day, minute, direction = 0) {
   }
 
   const index = state.index;
+  const lesson = lessons[index];
+  const label = `${index + 1}-й урок`;
 
-  if (state.type === "lesson" || state.type === "preview") {
-    const lesson = lessons[index];
-
-    setText("currentSubject", lesson[0]);
-    setText("currentRoom", roomLabel(lesson[1]));
-
-    setText("lessonStart", times[index][0]);
-    setText("lessonEnd", times[index][1]);
-
-    setText(
-      "timeLeft",
-      state.type === "lesson"
-        ? `Осталось ${state.remaining} мин`
-        : ""
-    );
-
-    showNext(day, index + 1);
+  if (lessonLabel.textContent !== label) {
+    lessonLabel.textContent = label;
   }
 
-  if (state.type === "break") {
-    setText("currentSubject", "Перемена ☕");
-    setText("currentRoom", "");
+  setText("currentSubject", lesson[0]);
+  setText("currentRoom", roomLabel(lesson[1]));
 
-    setText("lessonStart", times[index - 1][1]);
-    setText("lessonEnd", times[index][0]);
+  setText("lessonStart", times[index][0]);
+  setText("lessonEnd", times[index][1]);
 
-    setText(
-      "timeLeft",
-      `До урока ${state.remaining} мин`
-    );
+  let status = "";
 
-    showNext(day, index);
+  if (state.type === "lesson") {
+    status = `Осталось ${state.remaining} мин`;
+  } else if (state.type === "break") {
+    status = `Перемена · до начала ${state.remaining} мин`;
+  } else if (state.type === "finished") {
+    status = "Уроки на сегодня закончились";
   }
+
+  setText("timeLeft", status);
+
+  showNext(day, index + 1);
 
   if (changed) {
     animateElement($("heroContent"), direction);
@@ -535,26 +525,16 @@ function renderStatus(day, minute, direction = 0) {
   }
 }
 
-function renderLessons(day, minute, direction = 0) {
+function renderLessons(day, dayState, direction = 0) {
   const lessons = schedule[day] || [];
-  const isToday = selectedDate === today;
 
-  $("lessonsCard").hidden = !lessons.length || day >= 5;
-
-  const states = lessons.map((lesson, index) => {
-    const start = getMinutes(times[index][0]);
-    const end = getMinutes(times[index][1]);
-
-    return {
-      current: isToday && minute >= start && minute < end,
-      passed: isToday && minute >= end
-    };
-  });
+  $("lessonsCard").hidden = dayState.type === "rest";
 
   const key = JSON.stringify([
     selectedDate,
     lessons,
-    states
+    dayState.type,
+    dayState.index
   ]);
 
   if (key === lastLessonsKey) return;
@@ -568,36 +548,39 @@ function renderLessons(day, minute, direction = 0) {
   if (!lessons.length || day >= 5) return;
 
   lessons.forEach((lesson, index) => {
-    const state = states[index];
-
     const item = document.createElement("div");
 
     item.className = "lesson-item";
 
-    if (state.current) {
+    if (dayState.type === "lesson" && index === dayState.index) {
       item.classList.add("current");
     }
 
-    if (state.passed) {
+    if (index < dayState.index) {
       item.classList.add("passed");
     }
 
     const number = document.createElement("div");
+
     number.className = "lesson-number";
     number.textContent = index + 1;
 
     const details = document.createElement("div");
+
     details.className = "lesson-details";
 
     const subject = document.createElement("h3");
+
     subject.textContent = lesson[0];
 
     const room = document.createElement("p");
+
     room.textContent = roomLabel(lesson[1]);
 
     details.append(subject, room);
 
     const hours = document.createElement("div");
+
     hours.className = "lesson-hours";
 
     hours.textContent =
@@ -628,8 +611,10 @@ function render(direction = 0) {
   setText("dayName", days[day]);
   setText("dayDate", getDateLabel(selectedDate));
 
-  renderStatus(day, minute, direction);
-  renderLessons(day, minute, direction);
+  const state = getDayState(day, minute);
+
+  renderStatus(day, state, direction);
+  renderLessons(day, state, direction);
 }
 
 function changeDay(amount) {
@@ -668,6 +653,7 @@ function openPin() {
 
 function closePin() {
   $("pinModal").classList.remove("open");
+
   $("pinInput").value = "";
 }
 
@@ -739,9 +725,11 @@ function renderEditor() {
     const lesson = schedule[day][i] || ["", ""];
 
     const row = document.createElement("div");
+
     row.className = "edit-lesson";
 
     const number = document.createElement("span");
+
     number.textContent = i + 1;
 
     const subject = document.createElement("input");
@@ -1107,7 +1095,15 @@ function drawWeather(timestamp) {
         `rgba(242,248,255,${p.opacity})`;
 
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+
+      ctx.arc(
+        p.x,
+        p.y,
+        p.size,
+        0,
+        Math.PI * 2
+      );
+
       ctx.fill();
 
     } else if (animationType === "hail") {
@@ -1117,7 +1113,15 @@ function drawWeather(timestamp) {
         `rgba(205,230,255,${p.opacity})`;
 
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+
+      ctx.arc(
+        p.x,
+        p.y,
+        p.size,
+        0,
+        Math.PI * 2
+      );
+
       ctx.fill();
 
     } else {
