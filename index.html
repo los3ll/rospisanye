@@ -7,17 +7,64 @@
 
   <title>Расписание</title>
 
+  <script>
+    (() => {
+      const themes = {
+        sky: "#0c162b",
+        sakura: "#f9dfe9",
+        paper: "#f7f4e8",
+        aero: "#84ddec",
+        terminal: "#061711",
+        retro: "#107d83"
+      };
+
+      const key = "schedule_theme_v1";
+
+      function valid(name) {
+        return Object.prototype.hasOwnProperty.call(themes, name)
+          ? name
+          : "sky";
+      }
+
+      function paint(name) {
+        const theme = valid(name);
+
+        document.documentElement.dataset.theme = theme;
+
+        document.querySelector(
+          'meta[name="theme-color"]'
+        ).content = themes[theme];
+      }
+
+      let saved;
+
+      try {
+        saved = localStorage.getItem(key);
+      } catch {}
+
+      paint(saved);
+
+      window.scheduleAppearance = {
+        key,
+        valid,
+        paint
+      };
+    })();
+  </script>
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap&subset=cyrillic" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=21">
 </head>
 
 <body>
 
   <div class="sky" id="sky" aria-hidden="true">
+
+    <div class="scenery" id="scenery"></div>
 
     <div class="sun"></div>
 
@@ -50,14 +97,33 @@
 
       <div class="top-actions">
 
-        <button class="weather-pill" id="weatherButton"
-          aria-label="Посмотреть погодные эффекты">
+        <button
+          class="weather-pill"
+          id="weatherButton"
+          aria-label="Посмотреть погодные эффекты"
+        >
           <span id="weatherEmoji">☁️</span>
           <span id="tempValue">--°</span>
         </button>
 
-        <button class="edit-button" id="editButton">
-          ✎ Изменить
+        <button
+          class="edit-button"
+          id="themeButton"
+          aria-label="Темы"
+          aria-haspopup="dialog"
+          aria-controls="themePanel"
+        >
+          <span class="palette">🎨</span>
+          <span class="action-text">Темы</span>
+        </button>
+
+        <button
+          class="edit-button"
+          id="editButton"
+          aria-label="Изменить расписание"
+        >
+          <span class="pencil">✎</span>
+          <span class="action-text">Изменить</span>
         </button>
 
       </div>
@@ -66,16 +132,26 @@
 
     <nav class="day-navigation">
 
-      <button class="nav-arrow" id="prevDay"
-        aria-label="Предыдущий день">‹</button>
+      <button
+        class="nav-arrow"
+        id="prevDay"
+        aria-label="Предыдущий день"
+      ></button>
 
-      <button class="day-info" id="todayButton">
+      <button
+        class="day-info"
+        id="todayButton"
+        title="Вернуться к сегодняшнему дню"
+      >
         <span id="dayName"></span>
         <span id="dayDate"></span>
       </button>
 
-      <button class="nav-arrow" id="nextDay"
-        aria-label="Следующий день">›</button>
+      <button
+        class="nav-arrow"
+        id="nextDay"
+        aria-label="Следующий день"
+      ></button>
 
     </nav>
 
@@ -85,8 +161,16 @@
 
         <section class="glass-card hero-card" id="heroCard">
 
+          <div class="artwork" aria-hidden="true">
+            <canvas
+              id="themeArt"
+              width="660"
+              height="510"
+            ></canvas>
+          </div>
+
           <div class="hero-top">
-            <span class="hero-symbol">ето будет</span>
+            <span class="hero-symbol"></span>
             <span class="hero-den">den</span>
           </div>
 
@@ -106,13 +190,21 @@
 
           </div>
 
-          <div class="rest-message" id="restMessage" hidden>
+          <div
+            class="rest-message"
+            id="restMessage"
+            hidden
+          >
             отдых;)
           </div>
 
         </section>
 
-        <section class="glass-card next-card" id="nextCard" hidden>
+        <section
+          class="glass-card next-card"
+          id="nextCard"
+          hidden
+        >
 
           <div class="next-heading">ДАЛЬШЕ</div>
 
@@ -125,7 +217,10 @@
 
       </div>
 
-      <section class="glass-card lessons-card" id="lessonsCard">
+      <section
+        class="glass-card lessons-card"
+        id="lessonsCard"
+      >
 
         <div class="lessons-header">
           <h2>Уроки</h2>
@@ -143,11 +238,116 @@
 
   </main>
 
+  <dialog id="themePanel" aria-labelledby="themeTitle">
+
+    <div class="sheet">
+
+      <header>
+
+        <h2 id="themeTitle">Темы</h2>
+
+        <button id="closeThemes" aria-label="Закрыть">
+          ×
+        </button>
+
+      </header>
+
+      <div class="choices" role="radiogroup" aria-label="Темы">
+
+        <label class="choice">
+
+          <span class="sample space">
+            <canvas width="330" height="255"></canvas>
+          </span>
+
+          <span>Небо</span>
+
+          <input type="radio" name="theme" value="sky">
+
+        </label>
+
+        <label class="choice">
+
+          <span class="sample sakura">
+            <canvas width="330" height="255"></canvas>
+          </span>
+
+          <span>Сакура</span>
+
+          <input type="radio" name="theme" value="sakura">
+
+        </label>
+
+        <label class="choice">
+
+          <span class="sample paper">
+            <canvas width="330" height="255"></canvas>
+          </span>
+
+          <span>Тетрадь</span>
+
+          <input type="radio" name="theme" value="paper">
+
+        </label>
+
+        <label class="choice">
+
+          <span class="sample aero">
+            <canvas width="330" height="255"></canvas>
+          </span>
+
+          <span>Frutiger Aero</span>
+
+          <input type="radio" name="theme" value="aero">
+
+        </label>
+
+        <label class="choice">
+
+          <span class="sample terminal">
+            <canvas width="330" height="255"></canvas>
+          </span>
+
+          <span>Терминал</span>
+
+          <input type="radio" name="theme" value="terminal">
+
+        </label>
+
+        <label class="choice">
+
+          <span class="sample retro">
+            <canvas width="330" height="255"></canvas>
+          </span>
+
+          <span>Ретро 98</span>
+
+          <input type="radio" name="theme" value="retro">
+
+        </label>
+
+      </div>
+
+      <div id="storageWarning" role="status"></div>
+
+      <footer>
+        <button id="resetTheme">Сбросить</button>
+        <button id="doneThemes">Готово</button>
+      </footer>
+
+    </div>
+
+  </dialog>
+
   <div class="modal-overlay" id="pinModal">
 
     <div class="modal">
 
-      <button class="modal-close" id="closePin">×</button>
+      <button
+        class="modal-close"
+        id="closePin"
+        aria-label="Закрыть"
+      >×</button>
 
       <h2>PIN-код</h2>
 
@@ -157,6 +357,7 @@
         maxlength="4"
         inputmode="numeric"
         placeholder="••••"
+        aria-label="PIN-код"
       >
 
       <div class="error-message" id="pinError"></div>
@@ -173,11 +374,15 @@
 
     <div class="modal edit-modal">
 
-      <button class="modal-close" id="closeModal">×</button>
+      <button
+        class="modal-close"
+        id="closeModal"
+        aria-label="Закрыть"
+      >×</button>
 
       <h2>Изменить расписание</h2>
 
-      <select id="editDay">
+      <select id="editDay" aria-label="День недели">
         <option value="0">Понедельник</option>
         <option value="1">Вторник</option>
         <option value="2">Среда</option>
@@ -197,7 +402,7 @@
 
   </div>
 
-  <script src="script.js?v=15"></script>
+  <script src="script.js?v=21"></script>
 
 </body>
 </html>
