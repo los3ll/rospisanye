@@ -112,7 +112,7 @@ function getDayNumber() {
 }
 
 function getWeekday(date) {
-  return (date + 3) % 7;
+  return ((date + 3) % 7 + 7) % 7;
 }
 
 function getCurrentMinutes() {
@@ -138,7 +138,7 @@ function getDateLabel(date) {
 function setText(id, value) {
   const element = $(id);
 
-  if (element.textContent !== value) {
+  if (element && element.textContent !== value) {
     element.textContent = value;
   }
 }
@@ -292,7 +292,6 @@ async function connectFirebase() {
         firebaseError = error.code || error.message;
       }
     );
-
   } catch (error) {
     firebaseReady = false;
     firebaseError = error.message;
@@ -340,7 +339,6 @@ async function saveFirebase(day, lessons) {
           merge: true
         }
       );
-
     } else {
       const updated = {
         ...schedule,
@@ -360,9 +358,7 @@ function animateElement(element, direction = 0, delay = 0) {
     !element ||
     !element.animate ||
     reducedMotion.matches
-  ) {
-    return;
-  }
+  ) return;
 
   element.getAnimations().forEach(animation => {
     animation.cancel();
@@ -374,11 +370,11 @@ function animateElement(element, direction = 0, delay = 0) {
     [
       {
         opacity: 0,
-        transform: `translate3d(${direction * 15}px, 8px, 0)`
+        transform: `translate3d(${direction * 15}px,8px,0)`
       },
       {
         opacity,
-        transform: "translate3d(0, 0, 0)"
+        transform: "translate3d(0,0,0)"
       }
     ],
     {
@@ -397,8 +393,14 @@ function getDayState(day, minute) {
     return { type: "rest" };
   }
 
-  if (selectedDate !== today || minute < getMinutes(times[0][0])) {
-    return { type: "preview", index: 0 };
+  if (
+    selectedDate !== today ||
+    minute < getMinutes(times[0][0])
+  ) {
+    return {
+      type: "preview",
+      index: 0
+    };
   }
 
   for (let i = 0; i < lessons.length; i++) {
@@ -422,7 +424,10 @@ function getDayState(day, minute) {
     }
   }
 
-  return { type: "finished", index: 0 };
+  return {
+    type: "finished",
+    index: 0
+  };
 }
 
 const lessonLabel = document.querySelector(".hero-symbol");
@@ -474,6 +479,8 @@ function renderStatus(day, state, direction = 0) {
 
   const resting = state.type === "rest";
 
+  $("heroCard").dataset.state = state.type;
+
   $("heroContent").hidden = resting;
   $("restMessage").hidden = !resting;
 
@@ -490,11 +497,8 @@ function renderStatus(day, state, direction = 0) {
 
   const index = state.index;
   const lesson = lessons[index];
-  const label = `${index + 1}-й урок`;
 
-  if (lessonLabel.textContent !== label) {
-    lessonLabel.textContent = label;
-  }
+  lessonLabel.textContent = `${index + 1}-й урок`;
 
   setText("currentSubject", lesson[0]);
   setText("currentRoom", roomLabel(lesson[1]));
@@ -525,16 +529,16 @@ function renderStatus(day, state, direction = 0) {
   }
 }
 
-function renderLessons(day, dayState, direction = 0) {
+function renderLessons(day, state, direction = 0) {
   const lessons = schedule[day] || [];
 
-  $("lessonsCard").hidden = dayState.type === "rest";
+  $("lessonsCard").hidden = state.type === "rest";
 
   const key = JSON.stringify([
     selectedDate,
     lessons,
-    dayState.type,
-    dayState.index
+    state.type,
+    state.index
   ]);
 
   if (key === lastLessonsKey) return;
@@ -552,11 +556,14 @@ function renderLessons(day, dayState, direction = 0) {
 
     item.className = "lesson-item";
 
-    if (dayState.type === "lesson" && index === dayState.index) {
+    if (state.type === "lesson" && index === state.index) {
       item.classList.add("current");
     }
 
-    if (index < dayState.index) {
+    if (
+      index < state.index ||
+      state.type === "finished"
+    ) {
       item.classList.add("passed");
     }
 
@@ -653,7 +660,6 @@ function openPin() {
 
 function closePin() {
   $("pinModal").classList.remove("open");
-
   $("pinInput").value = "";
 }
 
@@ -738,6 +744,7 @@ function renderEditor() {
     subject.maxLength = 70;
     subject.placeholder = "Предмет";
     subject.value = lesson[0];
+    subject.setAttribute("aria-label", `Предмет ${i + 1}`);
 
     const room = document.createElement("input");
 
@@ -745,6 +752,7 @@ function renderEditor() {
     room.maxLength = 20;
     room.placeholder = "Каб.";
     room.value = lesson[1] === "—" ? "" : lesson[1];
+    room.setAttribute("aria-label", `Кабинет ${i + 1}`);
 
     row.append(number, subject, room);
 
@@ -775,6 +783,7 @@ $("saveSchedule").onclick = async () => {
   if (isSaving) return;
 
   const day = Number($("editDay").value);
+
   const lessons = collectEditor();
 
   if (!lessons.length) {
@@ -805,7 +814,6 @@ $("saveSchedule").onclick = async () => {
     await saveFirebase(day, lessons);
 
     $("editModal").classList.remove("open");
-
   } catch (error) {
     setText(
       "saveError",
@@ -864,86 +872,50 @@ function resizeCanvas() {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
 
-window.addEventListener("resize", resizeCanvas);
+window.addEventListener("resize", () => {
+  resizeCanvas();
+  restartWeatherAnimation();
+});
 
 function getWeatherInfo(code, day) {
+  let type = "cloudy";
+  let icon = "☁️";
+
   if (code === 0) {
-    return {
-      type: "sunny",
-      icon: day ? "☀️" : "🌙",
-      day
-    };
+    type = "sunny";
+    icon = day ? "☀️" : "🌙";
+  } else if ([1, 2, 3].includes(code)) {
+    type = "cloudy";
+    icon = day && code < 3 ? "🌤️" : "☁️";
+  } else if ([45, 48].includes(code)) {
+    type = "foggy";
+    icon = "🌫️";
+  } else if ([51, 53, 55, 56, 57].includes(code)) {
+    type = "drizzle";
+    icon = "🌦️";
+  } else if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) {
+    type = "rainy";
+    icon = "🌧️";
+  } else if ([71, 73, 75, 77, 85, 86].includes(code)) {
+    type = "snowy";
+    icon = "❄️";
+  } else if (code === 95) {
+    type = "storm";
+    icon = "⛈️";
+  } else if ([96, 99].includes(code)) {
+    type = "hail";
+    icon = "🧊";
   }
 
-  if ([1, 2, 3].includes(code)) {
-    return {
-      type: "cloudy",
-      icon: day && code < 3 ? "🌤️" : "☁️",
-      day
-    };
-  }
-
-  if ([45, 48].includes(code)) {
-    return {
-      type: "foggy",
-      icon: "🌫️",
-      day
-    };
-  }
-
-  if ([51, 53, 55, 56, 57].includes(code)) {
-    return {
-      type: "drizzle",
-      icon: "🌦️",
-      day
-    };
-  }
-
-  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) {
-    return {
-      type: "rainy",
-      icon: "🌧️",
-      day
-    };
-  }
-
-  if ([71, 73, 75, 77, 85, 86].includes(code)) {
-    return {
-      type: "snowy",
-      icon: "❄️",
-      day
-    };
-  }
-
-  if ([95, 97].includes(code)) {
-    return {
-      type: "storm",
-      icon: "⛈️",
-      day
-    };
-  }
-
-  if ([96, 99].includes(code)) {
-    return {
-      type: "hail",
-      icon: "🧊",
-      day
-    };
-  }
-
-  return {
-    type: "cloudy",
-    icon: "☁️",
-    day
-  };
+  return { type, icon, day };
 }
 
 function applyWeather(weather) {
-  const theme =
+  const className =
     `sky ${weather.type} ${weather.day ? "day" : "night"}`;
 
-  if ($("sky").className !== theme) {
-    $("sky").className = theme;
+  if ($("sky").className !== className) {
+    $("sky").className = className;
   }
 
   setText("weatherEmoji", weather.icon);
@@ -969,7 +941,6 @@ async function loadWeather() {
     }
 
     const data = await response.json();
-
     const current = data.current;
 
     realWeather = getWeatherInfo(
@@ -985,7 +956,6 @@ async function loadWeather() {
     if (!previewActive) {
       applyWeather(realWeather);
     }
-
   } catch {
     const minute = getCurrentMinutes();
 
@@ -1062,7 +1032,7 @@ function createParticles() {
       size,
       phase: Math.random() * Math.PI * 2,
       drift: Math.random() * 20 - 10,
-      opacity: 0.3 + Math.random() * 0.55
+      opacity: .3 + Math.random() * .55
     };
   });
 }
@@ -1072,7 +1042,7 @@ function drawWeather(timestamp) {
 
   const delta = Math.min(
     (timestamp - lastFrame) / 1000,
-    0.05
+    .05
   );
 
   lastFrame = timestamp;
@@ -1091,39 +1061,19 @@ function drawWeather(timestamp) {
         p.drift
       ) * delta;
 
-      ctx.fillStyle =
-        `rgba(242,248,255,${p.opacity})`;
+      ctx.fillStyle = `rgba(242,248,255,${p.opacity})`;
 
       ctx.beginPath();
-
-      ctx.arc(
-        p.x,
-        p.y,
-        p.size,
-        0,
-        Math.PI * 2
-      );
-
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.fill();
-
     } else if (animationType === "hail") {
       p.x -= 45 * delta;
 
-      ctx.fillStyle =
-        `rgba(205,230,255,${p.opacity})`;
+      ctx.fillStyle = `rgba(205,230,255,${p.opacity})`;
 
       ctx.beginPath();
-
-      ctx.arc(
-        p.x,
-        p.y,
-        p.size,
-        0,
-        Math.PI * 2
-      );
-
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.fill();
-
     } else {
       const storm = animationType === "storm";
       const drizzle = animationType === "drizzle";
@@ -1133,16 +1083,13 @@ function drawWeather(timestamp) {
       p.x -= wind * delta;
 
       const opacity = drizzle
-        ? p.opacity * 0.38
-        : p.opacity * 0.57;
+        ? p.opacity * .38
+        : p.opacity * .57;
 
-      ctx.strokeStyle =
-        `rgba(190,218,255,${opacity})`;
-
-      ctx.lineWidth = drizzle ? 0.8 : 1.2;
+      ctx.strokeStyle = `rgba(190,218,255,${opacity})`;
+      ctx.lineWidth = drizzle ? .8 : 1.2;
 
       ctx.beginPath();
-
       ctx.moveTo(p.x, p.y);
 
       ctx.lineTo(
@@ -1189,9 +1136,7 @@ function restartWeatherAnimation() {
     animationType === "none" ||
     reducedMotion.matches ||
     document.hidden
-  ) {
-    return;
-  }
+  ) return;
 
   createParticles();
 
@@ -1209,9 +1154,7 @@ function startWeatherAnimation(type) {
     "hail"
   ];
 
-  const nextType = supported.includes(type)
-    ? type
-    : "none";
+  const nextType = supported.includes(type) ? type : "none";
 
   if (animationType === nextType) return;
 
@@ -1235,22 +1178,823 @@ document.addEventListener("visibilitychange", () => {
   restartWeatherAnimation();
 });
 
-if (reducedMotion.addEventListener) {
-  reducedMotion.addEventListener(
-    "change",
-    restartWeatherAnimation
+reducedMotion.addEventListener?.(
+  "change",
+  restartWeatherAnimation
+);
+
+function drawEmblem(canvasNode, name) {
+  const c = canvasNode.getContext("2d");
+
+  if (!c) return;
+
+  const tau = Math.PI * 2;
+
+  c.setTransform(
+    canvasNode.width / 220,
+    0,
+    0,
+    canvasNode.height / 170,
+    0,
+    0
   );
+
+  c.clearRect(0, 0, 220, 170);
+
+  c.save();
+
+  c.lineJoin = "round";
+  c.lineCap = "round";
+
+  function gradient(g, colors) {
+    colors.forEach((color, i) => {
+      g.addColorStop(i / (colors.length - 1), color);
+    });
+
+    return g;
+  }
+
+  function ellipse(
+    x, y, a, b,
+    fill,
+    stroke,
+    width = 1,
+    angle = 0
+  ) {
+    c.beginPath();
+
+    c.ellipse(x, y, a, b, angle, 0, tau);
+
+    if (fill) {
+      c.fillStyle = fill;
+      c.fill();
+    }
+
+    if (stroke) {
+      c.lineWidth = width;
+      c.strokeStyle = stroke;
+      c.stroke();
+    }
+  }
+
+  function shape(d, fill, stroke, width = 1) {
+    const path = new Path2D(d);
+
+    if (fill) {
+      c.fillStyle = fill;
+      c.fill(path);
+    }
+
+    if (stroke) {
+      c.lineWidth = width;
+      c.strokeStyle = stroke;
+      c.stroke(path);
+    }
+  }
+
+  function gleam(x, y, size, color) {
+    c.save();
+    c.translate(x, y);
+    c.scale(size, size);
+
+    shape(
+      "M0 -1 Q.08 -.06 .82 0 Q.08 .06 0 1 Q-.08 .06 -.82 0 Q-.08 -.06 0 -1",
+      color
+    );
+
+    c.restore();
+  }
+
+  if (name === "sky") {
+    ellipse(
+      110, 84, 108, 82,
+      gradient(
+        c.createRadialGradient(110,84,5,110,84,85),
+        ["#6295ff77","#4267ef33","#4369ff00"]
+      )
+    );
+
+    for (let i = 1; i < 36; i++) {
+      const r = i % 3 ? .7 : 1.25;
+
+      ellipse(
+        14 + (i * 89) % 190,
+        10 + (i * 37) % 149,
+        r, r,
+        "#c4e1ffae"
+      );
+    }
+
+    c.save();
+    c.translate(111,85);
+    c.rotate(-.36);
+
+    const rim = gradient(
+      c.createLinearGradient(-92,0,92,0),
+      ["#7d8eef","#cfedff","#9da9ff","#869dff"]
+    );
+
+    function rings() {
+      ellipse(0,0,101,23,null,"#a9beff80",1);
+      ellipse(0,0,94,20,null,rim,5);
+      ellipse(0,0,86,17,null,"#e0ecffc9",1.6);
+      ellipse(0,0,80,15,null,"#6583ff8c",4);
+    }
+
+    rings();
+
+    ellipse(
+      0,0,54,54,
+      gradient(
+        c.createRadialGradient(-18,-41,0,-14,-32,85),
+        [
+          "#edfbff",
+          "#92c9ff",
+          "#6693f5",
+          "#4a58bc",
+          "#272461"
+        ]
+      ),
+      "#b0d5ff9c"
+    );
+
+    c.save();
+    c.clip();
+
+    for (let i = 0; i < 9; i++) {
+      const y = -55 + i * 11;
+
+      shape(
+        `M-60 ${y} q50 27 130 -3`,
+        null,
+        i % 2 ? "#b5e1ff30" : "#4846a224",
+        i % 3 ? 7 : 2
+      );
+    }
+
+    c.restore();
+
+    c.beginPath();
+    c.rect(-110,0,220,40);
+    c.clip();
+
+    rings();
+
+    c.restore();
+
+    gleam(40,48,12,"#e9fbff");
+    gleam(169,23,7,"#c9ebff");
+    gleam(177,119,10,"#fff3b8");
+    gleam(61,145,6,"white");
+
+    ellipse(33,70,4,4,"#96cfff");
+
+    ellipse(
+      186,95,6,6,
+      gradient(
+        c.createLinearGradient(183,88,187,100),
+        ["#ffedc6","#fb9d7b"]
+      )
+    );
+  }
+
+  if (name === "sakura") {
+    shape(
+      "M222 7 Q185 55 149 57 Q111 59 67 112 Q121 63 161 66 Q184 62 222 29Z",
+      "#81515d"
+    );
+
+    shape(
+      "M159 61 Q136 35 85 29 M180 52 Q173 108 125 138 M116 78 L65 65",
+      null,
+      "#925c66",
+      3
+    );
+
+    const leaves = [
+      [102,41,-.75],
+      [176,72,.15],
+      [66,105,-1.9],
+      [145,117,1.1],
+      [173,61,2.9]
+    ];
+
+    for (const [x,y,a] of leaves) {
+      c.save();
+
+      c.translate(x,y);
+      c.rotate(a);
+
+      shape(
+        "M0 0Q-18 -18 0 -39 Q17 -16 0 0",
+        "#8caa84"
+      );
+
+      shape(
+        "M0 -3L0 -29",
+        null,
+        "#e6f3c3",
+        1
+      );
+
+      c.restore();
+    }
+
+    const flowers = [
+      [85,32,15],
+      [75,71,18],
+      [138,128,17],
+      [181,37,26],
+      [161,84,30],
+      [92,107,24],
+      [125,58,34]
+    ];
+
+    for (const [x,y,r] of flowers) {
+      c.save();
+
+      c.translate(x,y);
+      c.scale(r/32,r/32);
+      c.rotate(x);
+
+      for (let i = 0; i < 5; i++) {
+        c.rotate(tau/5);
+
+        shape(
+          "M0 1 C-19 -8 -18 -31 -4 -32 L0 -28 L4 -32 C18 -31 19 -8 0 1",
+          gradient(
+            c.createLinearGradient(0,-32,0,0),
+            ["#fffafc","#ffcbdf","#ef769c"]
+          ),
+          "#e787a581",
+          .9
+        );
+      }
+
+      for (let i = 0; i < 10; i++) {
+        c.rotate(tau/10);
+
+        shape("M0 0L0 -10",null,"#bf446d",.8);
+
+        ellipse(0,-10,1.55,1.55,"#ed9f43");
+      }
+
+      ellipse(0,0,4,4,"#e9a036");
+
+      c.restore();
+    }
+
+    gleam(47,52,9,"#db829c");
+    gleam(188,132,8,"#cf7b98");
+  }
+
+  if (name === "paper") {
+    const pen = "#224e98";
+
+    c.rotate(-.05);
+
+    c.setLineDash([5,6]);
+
+    shape(
+      "M2 131 C33 76 97 107 63 133 C35 155 38 100 95 100",
+      null,
+      "#4167b4",
+      2.3
+    );
+
+    c.setLineDash([]);
+
+    shape(
+      "M48 67 L187 30 L134 134 L102 102 L80 125 L83 83Z",
+      "#fffef7",
+      pen,
+      3
+    );
+
+    shape(
+      "M83 83 L185 31 L95 97 L80 125Z",
+      "#aec9fe",
+      pen,
+      2.2
+    );
+
+    shape(
+      "M95 97 L102 102 L80 125Z",
+      "#6887c1",
+      pen,
+      2
+    );
+
+    shape(
+      "M49 70 L186 29 L135 136 M158 121 L174 110 M165 129 L186 126 M49 47 L39 36 M63 42 L59 23",
+      null,
+      pen,
+      1.6
+    );
+
+    shape(
+      "M40 84 q-8 -13 -16 -7 q-7 7 13 20 q20 -16 14 -21 q-6 -6 -11 8",
+      "#f69999",
+      "#c74955",
+      1.7
+    );
+  }
+
+  if (name === "aero") {
+    const leaves = [
+      [117,128,-1.03,81],
+      [129,131,.64,100],
+      [144,139,1.18,55]
+    ];
+
+    for (const [x,y,angle,len] of leaves) {
+      c.save();
+
+      c.translate(x,y);
+      c.rotate(angle);
+      c.scale(len/85,len/85);
+
+      shape(
+        "M0 0Q-47 -41 2 -87 Q38 -32 0 0",
+        gradient(
+          c.createLinearGradient(-21,0,19,0),
+          ["#329e36","#d2f448","#56b719"]
+        ),
+        "#f1ffab"
+      );
+
+      shape(
+        "M0 0Q-6 -45 2 -84",
+        null,
+        "#f9ffa0",
+        1.6
+      );
+
+      c.restore();
+    }
+
+    const bubbles = [
+      [55,42,17],
+      [154,33,10],
+      [104,83,50],
+      [158,116,20],
+      [45,124,8]
+    ];
+
+    for (const [x,y,r] of bubbles) {
+      c.save();
+
+      c.translate(x,y);
+      c.scale(r/50,r/50);
+
+      ellipse(
+        0,0,50,50,
+        gradient(
+          c.createRadialGradient(11,20,0,0,0,54),
+          [
+            "#d4ffff8a",
+            "#5df7f798",
+            "#30b9eaad",
+            "#137bcecc",
+            "#9fffff"
+          ]
+        ),
+        "#ffffff",
+        2
+      );
+
+      ellipse(
+        -6,-24,37,20,
+        gradient(
+          c.createLinearGradient(0,-41,0,-3),
+          ["#ffffffed","#ffffff00"]
+        ),
+        null,
+        1,
+        -.32
+      );
+
+      ellipse(-23,-30,10,4,"#fff",null,1,-.65);
+
+      shape(
+        "M-22 36Q20 57 40 11 Q33 52 -22 36",
+        "#fff"
+      );
+
+      c.restore();
+    }
+
+    gleam(133,43,13,"#fff");
+  }
+
+  if (name === "terminal") {
+    c.translate(110,85);
+    c.rotate(.23);
+
+    c.shadowBlur = 5;
+    c.shadowColor = "#54ffc4";
+
+    for (let i = -5; i <= 5; i++) {
+      const y = i * 10;
+
+      ellipse(
+        0,y,
+        Math.sqrt(3481-y*y),
+        7,
+        null,
+        "#70ffc489",
+        1.15
+      );
+
+      if (i >= 0) {
+        ellipse(
+          0,0,
+          2+i*11.4,
+          59,
+          null,
+          "#6af7bc",
+          .9
+        );
+      }
+    }
+
+    ellipse(0,0,59,59,null,"#b4ffdd",1.2);
+    ellipse(0,0,94,15,null,"#6deca6",1.3,-.59);
+    ellipse(75,-52,4,4,"#dbffcc");
+  }
+
+  if (name === "retro") {
+    function box(x,y,w,h,color) {
+      c.fillStyle = color;
+      c.fillRect(x,y,w,h);
+    }
+
+    function bevel(x,y,w,h) {
+      box(x-2,y-2,w+4,h+4,"#1e2347");
+      box(x,y,w,h,"#7c8395");
+      box(x,y,w-5,h-5,"#fff");
+      box(x+5,y+5,w-10,h-10,"#c5cad4");
+    }
+
+    bevel(78,103,64,31);
+    bevel(48,127,124,19);
+    bevel(44,20,132,98);
+
+    box(56,32,106,68,"#535975");
+    box(60,36,103,64,"#193d94");
+    box(62,37,98,60,"#529df5");
+
+    box(84,55,10,16,"#111a44");
+    box(126,55,10,16,"#111a44");
+
+    box(92,79,6,6,"#111a44");
+    box(98,85,24,5,"#111a44");
+    box(122,79,6,6,"#111a44");
+
+    box(147,105,12,5,"#24be4d");
+
+    shape(
+      "M148 76V136L163 122L176 146L188 140L174 116L196 116Z",
+      "white",
+      "#181b30",
+      4
+    );
+
+    for (const [x,y] of [[27,107],[189,43],[20,56]]) {
+      box(x-2,y-9,5,19,"#fff899");
+      box(x-9,y-2,19,5,"#fff899");
+    }
+  }
+
+  c.restore();
+}
+
+function setupThemes() {
+  const sticker = document.querySelector(".brand-icon");
+
+  try {
+    const probe = document.createElement("canvas")
+      .getContext("2d");
+
+    if (probe) {
+      probe.font =
+        '28px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+
+      probe.fillText(sticker.textContent,2,30);
+
+      const rgba = probe.getImageData(0,0,44,40).data;
+
+      if (!rgba.some(
+        (v,i) => i % 4 === 0 && v > rgba[i+2] + 40
+      )) {
+        sticker.textContent = "🙄";
+      }
+    }
+  } catch {
+    sticker.textContent = "🙄";
+  }
+
+  const html = document.documentElement;
+
+  const { key, valid, paint } = window.scheduleAppearance;
+
+  const panel = $("themePanel");
+
+  const radios = [
+    ...panel.querySelectorAll('input[name="theme"]')
+  ];
+
+  const art = $("themeArt");
+  const scene = $("scenery");
+  const sky = $("sky");
+  const warning = $("storageWarning");
+
+  let current = html.dataset.theme;
+  let transition = null;
+  let generation = 0;
+  let fallbackTimer;
+  let lastSwitch = -Infinity;
+  let paintDeadline;
+
+  function fillScene(name) {
+    sky.dataset.scene = name;
+
+    scene.replaceChildren();
+
+    const total = {
+      sky: 21,
+      sakura: 23,
+      aero: 13,
+      retro: 5
+    }[name] || 0;
+
+    for (let i = 0; i < total; i++) {
+      const piece = document.createElement("i");
+
+      const size = (i * 17 % 23) / 23;
+
+      piece.style.cssText = [
+        "left:" + (i * 47 + 3) % 99 + "%",
+        "top:" + (i * 31 + 5) % 99 + "%",
+        "--size:" + (.55 + size * .85),
+        "--wind:" + (i % 2 ? -1 : 1),
+        "animation-delay:-" + (i * 3.79 + .32) + "s",
+        "animation-duration:" +
+          (name === "sky"
+            ? 4 + i % 5
+            : 14 + i % 11) +
+          "s"
+      ].join(";");
+
+      scene.append(piece);
+    }
+  }
+
+  function apply(name) {
+    if (name === current && sky.dataset.scene) return;
+
+    current = name;
+
+    paint(name);
+    fillScene(name);
+    drawEmblem(art, name);
+  }
+
+  function check(name) {
+    for (const radio of radios) {
+      radio.checked = radio.value === name;
+
+      radio.closest("label").classList.toggle(
+        "selected",
+        radio.checked
+      );
+    }
+  }
+
+  function cleanFallback() {
+    document.querySelectorAll(
+      ".fading-sky,.fading-art"
+    ).forEach(element => element.remove());
+
+    html.classList.remove("soft-change");
+  }
+
+  function fallback(name) {
+    cleanFallback();
+
+    const backdrop = sky.cloneNode(true);
+
+    backdrop.removeAttribute("id");
+
+    backdrop.querySelectorAll("[id]").forEach(element => {
+      element.removeAttribute("id");
+    });
+
+    backdrop.classList.add("fading-sky");
+
+    const oldWeather = backdrop.querySelector("canvas");
+
+    oldWeather.getContext("2d")?.drawImage(canvas,0,0);
+
+    sky.after(backdrop);
+
+    const oldArt = art.cloneNode();
+
+    oldArt.removeAttribute("id");
+    oldArt.className = "fading-art";
+
+    oldArt.getContext("2d")?.drawImage(art,0,0);
+
+    art.after(oldArt);
+
+    html.classList.add("soft-change");
+
+    void html.offsetWidth;
+
+    apply(name);
+
+    clearTimeout(fallbackTimer);
+
+    fallbackTimer = setTimeout(cleanFallback, 360);
+  }
+
+  function switchTheme(value, save = true, reset = false) {
+    const name = valid(value);
+
+    const id = ++generation;
+
+    check(name);
+
+    if (save) {
+      warning.textContent = "";
+
+      try {
+        if (reset) {
+          localStorage.removeItem(key);
+        } else {
+          localStorage.setItem(key, name);
+        }
+      } catch {
+        warning.textContent =
+          "Не удалось сохранить тему. Она действует до перезагрузки.";
+      }
+    }
+
+    const now = performance.now();
+
+    const rapid = now - lastSwitch < 160;
+
+    lastSwitch = now;
+
+    clearTimeout(paintDeadline);
+    clearTimeout(fallbackTimer);
+
+    cleanFallback();
+
+    if (transition) {
+      transition.skipTransition();
+      transition = null;
+    }
+
+    if (name === current) return;
+
+    if (
+      rapid ||
+      reducedMotion.matches ||
+      document.hidden
+    ) {
+      apply(name);
+      return;
+    }
+
+    if (document.startViewTransition) {
+      try {
+        const change = document.startViewTransition(() => {
+          if (id !== generation) return;
+
+          clearTimeout(paintDeadline);
+
+          apply(name);
+        });
+
+        transition = change;
+
+        paintDeadline = setTimeout(() => {
+          if (
+            id !== generation ||
+            current === name
+          ) return;
+
+          change.skipTransition();
+
+          apply(name);
+        }, 280);
+
+        change.ready.catch(() => {});
+
+        change.finished.then(
+          () => {
+            if (transition === change) {
+              transition = null;
+            }
+          },
+          () => {
+            if (id === generation) {
+              apply(name);
+            }
+          }
+        );
+      } catch {
+        fallback(name);
+      }
+    } else {
+      fallback(name);
+    }
+  }
+
+  for (const radio of radios) {
+    const miniature = radio
+      .closest("label")
+      .querySelector("canvas");
+
+    drawEmblem(miniature, radio.value);
+
+    radio.onchange = () => {
+      if (radio.checked) {
+        switchTheme(radio.value);
+      }
+    };
+  }
+
+  check(current);
+  apply(current);
+
+  $("themeButton").onclick = () => {
+    panel.showModal();
+
+    panel.querySelector(":checked").focus({
+      preventScroll: true
+    });
+
+    panel.querySelector(".selected").scrollIntoView({
+      block: "nearest"
+    });
+  };
+
+  $("resetTheme").onclick = () => {
+    switchTheme("sky", true, true);
+  };
+
+  $("closeThemes").onclick = () => panel.close();
+
+  $("doneThemes").onclick = () => panel.close();
+
+  panel.onclick = event => {
+    if (event.target === panel) {
+      panel.close();
+    }
+  };
+
+  window.addEventListener("storage", event => {
+    if (event.key !== key && event.key !== null) return;
+
+    try {
+      if (event.storageArea === localStorage) {
+        switchTheme(localStorage.getItem(key), false);
+      }
+    } catch {}
+  });
+
+  reducedMotion.addEventListener?.("change", () => {
+    if (!reducedMotion.matches) return;
+
+    transition?.skipTransition();
+
+    cleanFallback();
+
+    document.getAnimations?.().forEach(animation => {
+      animation.cancel();
+    });
+  });
 }
 
 function init() {
   loadLocal();
+
   resizeCanvas();
+
   applyWeather(realWeather);
+
   updateClock();
+
+  setupThemes();
+
   connectFirebase();
+
   loadWeather();
 
   setInterval(updateClock, 1000);
+
   setInterval(loadWeather, 15 * 60 * 1000);
 }
 
